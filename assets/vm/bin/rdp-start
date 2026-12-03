@@ -41,6 +41,20 @@ esac
 RDP_USER="$(id -un)"
 RDP_PORT=3389
 
+# Ends this user's xrdp desktops. sesman forgets them when it stops, so
+# they would block the next RDP login. SSH sessions are not touched.
+end_rdp_sessions() {
+    local s n=0
+    for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="${RDP_USER}" '$3 == u {print $1}'); do
+        [ "$(loginctl show-session "$s" -p Service --value 2>/dev/null)" = xrdp-sesman ] || continue
+        # terminate-session alone is a no-op on a session already closing.
+        sudo loginctl kill-session "$s" 2>/dev/null || true
+        sudo loginctl terminate-session "$s" 2>/dev/null || true
+        n=$((n + 1))
+    done
+    echo "$n"
+}
+
 step "Desktop check"
 if ! command -v gnome-session >/dev/null 2>&1; then
     die "No GNOME here."
@@ -169,7 +183,37 @@ else
     warn "install your key, then re-run rdp-start to close that off"
 fi
 
+# Serve the VM's mpd-signed certificate for its zone apex, so a client
+# that trusts the mpd CA connects by name without a warning. xrdp reads
+# it per connection: never restart xrdp here, it orphans live sessions.
+step "TLS certificate"
+SVC_CERT=/var/lib/mpd/conf/service/cert.pem
+SVC_KEY=/var/lib/mpd/conf/service/key.pem
+RDP_CERT=/etc/xrdp/mpd-cert.pem
+RDP_KEY=/etc/xrdp/mpd-key.pem
+RDP_HOST=""
+if [ -r "${SVC_CERT}" ] && [ -r "${SVC_KEY}" ]; then
+    RDP_HOST="$(openssl x509 -in "${SVC_CERT}" -noout -ext subjectAltName 2>/dev/null \
+        | grep -o 'DNS:[^,]*' | head -n1 | cut -d: -f2)"
+    if ! sudo cmp -s "${SVC_CERT}" "${RDP_CERT}" || ! sudo cmp -s "${SVC_KEY}" "${RDP_KEY}"; then
+        sudo install -m 644 -o root -g root "${SVC_CERT}" "${RDP_CERT}"
+        sudo install -m 640 -o root -g xrdp "${SVC_KEY}" "${RDP_KEY}"
+    fi
+    if ! grep -qx "certificate=${RDP_CERT}" /etc/xrdp/xrdp.ini \
+        || ! grep -qx "key_file=${RDP_KEY}" /etc/xrdp/xrdp.ini; then
+        sudo sed -i -e "s|^certificate=.*|certificate=${RDP_CERT}|" \
+            -e "s|^key_file=.*|key_file=${RDP_KEY}|" /etc/xrdp/xrdp.ini
+    fi
+    ok "${RDP_CERT} for ${RDP_HOST:-the VM zone}"
+else
+    warn "no mpd service certificate — run 'mpd --vm-setup'; xrdp keeps the snakeoil cert"
+fi
+
 step "xrdp service"
+if ! systemctl is-active --quiet xrdp-sesman; then
+    ended="$(end_rdp_sessions)"
+    [ "${ended}" = 0 ] || ok "ended ${ended} leftover RDP desktop(s)"
+fi
 sudo systemctl enable --now xrdp >/dev/null 2>&1
 sudo systemctl is-active --quiet xrdp || die "xrdp did not start — inspect: systemctl status xrdp; journalctl -u xrdp"
 ok "xrdp running and enabled at boot"
@@ -182,13 +226,16 @@ cat <<EOF
   RDP open on tcp/${RDP_PORT}
 ================================================================
 
-Connect to any of these, as ${RDP_USER}, with your login password:
+$(if [ -n "${RDP_HOST}" ]; then
+    printf 'Connect as %s, with your login password, to:\n\n    %s:%s\n\n' "${RDP_USER}" "${RDP_HOST}" "${RDP_PORT}"
+    printf 'The certificate is signed by the mpd CA. A client that trusts that CA\n'
+    printf 'and resolves %s (the Mac, through the gateway) shows no warning.\n' "${RDP_HOST}"
+    printf 'Raw addresses also work, but the client warns about the name:\n\n'
+else
+    printf 'Connect to any of these, as %s, with your login password:\n' "${RDP_USER}"
+fi)
 
 $(for a in ${addrs}; do printf '    %s:%s\n' "${a}" "${RDP_PORT}"; done)
-
-The client will warn about the certificate: xrdp serves the snakeoil
-cert Debian generates at install, which nothing trusts. The RDP session
-is still encrypted; accept it once and the client remembers.
 
 Notes:
 

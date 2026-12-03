@@ -433,7 +433,16 @@ yet it warns instead of locking you out. (A VM that ran
 `bootstrap/15-secure-ssh.sh` already has the stricter `10-mpd.conf`,
 which also disables root over SSH. The two drop-ins agree and coexist.)
 
-`rdp-stop` disables the service and the port. The password stays set for
+xrdp serves the VM's service certificate (the mpd-signed leaf for the
+zone apex, `<NNN>.mpd.test`). `rdp-start` copies it and its key into
+`/etc/xrdp/` (key `root:xrdp 0640`), because xrdp runs as the `xrdp`
+user and cannot read `/var/lib/mpd/conf/`. Re-run `rdp-start` after
+`mpd --vm-setup` reissues that certificate. A client that trusts the
+mpd CA and connects by that name gets no warning; raw IPs still warn.
+`rdp-stop` deletes the copy.
+
+`rdp-stop` disables the service and the port, and ends any RDP desktop
+still running. The password stays set for
 the next `rdp-start`. `sudo passwd -l <user>` clears it, on a headless VM
 only: a locked password also fails at the GNOME greeter.
 

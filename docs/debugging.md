@@ -128,6 +128,34 @@ systemctl --user daemon-reload
 systemctl --user start dbus.socket
 ```
 
+## RDP drops at once after xrdp was restarted
+
+**Symptoms.** RDP worked; after `systemctl restart xrdp` the client
+authenticates and the connection closes at once. The session bus is fine.
+
+**Diagnostic.**
+
+```bash
+sudo tail /var/log/xrdp-sesman.log
+ps -u "$(id -u)" -o pid,args | grep -E 'Xorg|gnome-session'
+```
+
+sesman logs `Found X server running at /tmp/.X11-unix/X10`, starts the
+next display (`:11`), then `Window manager … exited quickly`. `ps` shows
+an older `Xorg :10` with its own `gnome-session`.
+
+**Cause.** Restarting `xrdp` also restarts `xrdp-sesman`, which forgets
+its sessions. The old Xorg and GNOME keep running, unreachable. The next
+login gets a new display, and `gnome-session` refuses a second session
+for the same user.
+
+**Fix.** `rdp-stop`, then `rdp-start`. `rdp-stop` ends every logind
+session whose service is `xrdp-sesman`; `rdp-start` does the same when it
+finds sesman stopped. Unsaved work in those desktops is lost. A session
+already `closing` ignores `loginctl terminate-session`; it needs
+`loginctl kill-session`. Do not restart xrdp to apply config: it reads
+`xrdp.ini` and the certificate on every new connection.
+
 ## A freshly published `*.mpd.test` URL is "host not found" for minutes, then resolves on its own
 
 **Symptoms.** You open `https://<project>.<NNN>.mpd.test/` right after
