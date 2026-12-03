@@ -71,6 +71,14 @@ routes `10.163.0.0/16` to the gateway and resolves `mpd.test` there. So the
 Mac reaches every VM's whole container subnet — project HTTPS on `.2`,
 databases, service containers, the portal on `.1` — and several VMs at once.
 
+At boot the VM has no internet until `mpd-virt start` registers it with
+the gateway again: `wg0` is up, but the gateway passes nothing, so outside
+DNS times out. `mpd --vm-start` runs inside that window and warns that it
+cannot resolve `deb.debian.org`. A boot step that needs the internet fails
+or waits there; see
+[debugging.md](debugging.md#php-urls-answer-502-for-20-s-after-a-managed-vm-starts)
+for a case that made PHP pages fail with 502.
+
 A sandbox VM gets no `wg0`; `mpd --vm-setup` only enables IPv4 forwarding
 (netavark needs it for the container masquerade).
 
@@ -193,9 +201,14 @@ Two readers, one file:
 
 That is what fixed names failing for minutes after a VM start: a chain of
 resolvers with negative caches was asked about a name before it existed.
-Now the name is in a file that exists before anything boots, and a service
-that is not up yet answers *connection refused* rather than a cached
-NXDOMAIN.
+Now the name is in a file, and a service that is not up yet answers
+*connection refused* rather than a cached NXDOMAIN.
+
+On a managed VM the container runtime rewrites `/etc/hosts` on every
+start, which drops the block. `mpd --vm-start` (the `mpd.service` user
+unit) writes it back early in boot, but system units that start before it
+see no records. A line that must be there before those units start needs
+its own boot unit, as `mpd-php-telemetry.service` does.
 
 ## One resolver, on the VM
 
