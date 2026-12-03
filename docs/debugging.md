@@ -478,3 +478,34 @@ curl -sI "$u/main/binary-arm64/Packages.xz" | grep -i content-length
 Sizes differ → stale `InRelease`. `3600 - age` is the seconds left.
 
 **Fix.** Wait until the cached `InRelease` expires, then rerun.
+
+## PHP URLs answer 502 for ~20 s after a managed VM starts
+
+**Symptoms.** Right after `mpd-virt start`, PHP pages give HTTP 502 from
+the VM, while static files on the same vhost load. `mpd-virt start`
+warns that `http://exttests.<NNN>.mpd.test/` returned 502; running it again
+a few seconds later passes.
+
+**Cause.** Sury's `php-fpm` (not the CLI) looks up `telemetry.sury.org`
+when it starts, and it does so again when it re-execs on reload. It then
+sends its own query to Sury's DNS server and waits up to 2 s for an answer.
+At boot the VM's DNS goes over `wg0` to `mpd-gw`, and nothing answers
+until mpd-virt registers the tunnel. So the glibc lookup times out after
+10 s. The first FPM start waits about that long. So does the reload from
+`mpd --vm-start`. Meanwhile caddy is already up and gets *connection
+refused* from the pool. A pin in mpd's `/etc/hosts` block does not help
+at boot: the container runtime rewrites `/etc/hosts` on every start, and
+mpd only puts its block back after php-fpm has started.
+
+**Diagnose.**
+
+```bash
+sudo journalctl -b -u 'php*-fpm*' -o short-precise   # Starting → Started gap
+sudo tail /var/log/php8.3-fpm.log                    # reload execvp → "ready" gap
+strings /usr/sbin/php-fpm8.3 | grep telemetry.sury.org
+```
+
+**Fix.** `mpd --vm-setup` installs `mpd-php-telemetry.service`. This boot
+oneshot appends `0.0.0.0 telemetry.sury.org` to `/etc/hosts` before
+`network.target`, so it runs before every php-fpm. The lookup is answered
+locally and FPM starts in about 0.1 s. Check with `grep sury /etc/hosts`.

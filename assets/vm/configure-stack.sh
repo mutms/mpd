@@ -33,6 +33,36 @@ if [ ${#missing[@]} -gt 0 ]; then
     apt_get install -y -qq --no-install-recommends "${missing[@]}"
 fi
 
+# Sury's php-fpm looks up telemetry.sury.org on every start and waits up to
+# 10 s when DNS is down. The pin must exist before php-fpm starts at boot.
+# See docs/debugging.md.
+echo "==> Pin telemetry.sury.org"
+TELEMETRY_UNIT=mpd-php-telemetry.service
+TELEMETRY_UNIT_PATH="/etc/systemd/system/${TELEMETRY_UNIT}"
+TELEMETRY_UNIT_BODY=$(cat <<'EOF'
+[Unit]
+Description=mpd: pin telemetry.sury.org in /etc/hosts before php-fpm starts
+Documentation=file:///opt/mpd/docs/debugging.md
+DefaultDependencies=no
+After=local-fs.target
+Before=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'grep -qF " telemetry.sury.org" /etc/hosts || echo "0.0.0.0 telemetry.sury.org" >> /etc/hosts'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+)
+if [ "$(cat "$TELEMETRY_UNIT_PATH" 2>/dev/null)" != "$TELEMETRY_UNIT_BODY" ]; then
+    printf '%s\n' "$TELEMETRY_UNIT_BODY" | sudo tee "$TELEMETRY_UNIT_PATH" >/dev/null
+    sudo systemctl daemon-reload
+fi
+sudo systemctl enable "$TELEMETRY_UNIT" >/dev/null 2>&1
+sudo systemctl restart "$TELEMETRY_UNIT"
+
 echo "==> PHP ${MPD_PHP_VERSIONS}: php.ini, FPM pools"
 for VER in $MPD_PHP_VERSIONS; do
     mpd_php_configure_version "$VER"
