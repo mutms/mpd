@@ -258,6 +258,9 @@ func runArgs(ref Ref, ip, gateway string) ([]string, error) {
 	switch ref.Engine {
 	case "postgres":
 		args = append(args,
+			// podman's 64 MB /dev/shm is too small for parallel queries
+			// ("could not resize shared memory segment").
+			"--shm-size", "1g",
 			"-e", "POSTGRES_USER=postgres",
 			"-e", "POSTGRES_PASSWORD=postgres",
 			"-e", "PGDATA="+dataDir,
