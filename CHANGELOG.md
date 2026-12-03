@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`/etc/mpd/gw.json`), and the sandbox (`setup/mpd-sandbox-setup.sh`) in
   any Debian Trixie VM.
 - The sandbox setup no longer converts the network stack or reboots.
+- Postgres containers get a 1G `/dev/shm` (podman's 64M broke parallel
+  queries).
 
 ### Removed
 
