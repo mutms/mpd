@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `libvirt-install`, the `lan-hosts` DNS records, the legacy runtime
   container check, and the `mpd-template`/`mpd-sandbox` hostnames in
   bootstrap: every VM is `mpd-<NNN>`.
+- Signing with the root CA's key on a VM (VMs from before per-VM CAs):
+  the root key never leaves the Mac.
 
 ## v0.1
 

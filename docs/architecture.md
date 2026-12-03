@@ -23,7 +23,7 @@ Current scope:
 - Identity is derived from the hostname `mpd-<NNN>` (`net.Current`). The
   modes differ only at setup: a managed VM has `/etc/mpd/gw.json` (written
   by mpd-virt), which brings up the `wg0` tunnel to mpd-virt's gateway and
-  locks down `eth0`, and a CA pushed by mpd-virt; a sandbox has neither and
+  locks down the VM's link, and a CA pushed by mpd-virt; a sandbox has neither and
   generates its own CA.
 - Outstanding work is project-type coverage under
   `assets/vm/project_types/` — not control-plane
@@ -711,7 +711,7 @@ Wipe contract:
   project URLs, databases and service containers at their own addresses,
   several VMs at once. A **sandbox VM** has no tunnel and is used from its
   own desktop. An in-VM nft firewall lets only the bridge and `wg0` route
-  into the subnet; on a managed VM it also confines `eth0` to ssh from the
+  into the subnet; on a managed VM it also confines the VM's link to ssh from the
   Mac, mDNS and the tunnel.
 - Addressing is per-VM: `<NNN>` is the VM's id (from its hostname
   `mpd-<NNN>`), used as both the

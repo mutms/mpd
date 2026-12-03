@@ -26,10 +26,8 @@ const (
 	CARootDir = ConfDir + "/caroot"
 	TempDir   = ConfDir + "/temp"
 
-	// CACertPath is the trust anchor; CAKeyPath its key, present only when
-	// the VM signs with the anchor directly.
+	// CACertPath is the trust anchor. Its key never reaches a VM.
 	CACertPath = CARootDir + "/rootCA.pem"
-	CAKeyPath  = CARootDir + "/rootCA-key.pem"
 
 	// SigningCertPath and SigningKeyPath locate the CA that signs leaves.
 	SigningCertPath = CARootDir + "/vmCA.pem"
@@ -50,9 +48,9 @@ type Signer struct {
 	Chain bool
 }
 
-// ResolveSigner reports which CA this VM signs with; false means no CA
-// material exists yet. When both root key and intermediate are on disk,
-// the intermediate wins — preferring the root would undo a CA migration.
+// ResolveSigner reports which CA this VM signs with: the per-VM CA mpd-virt
+// pushes, or a sandbox's own self-signed one. False means no CA material
+// exists yet.
 func ResolveSigner() (Signer, bool) { return resolveSignerIn(CARootDir) }
 
 func resolveSignerIn(dir string) (Signer, bool) {
@@ -60,7 +58,6 @@ func resolveSignerIn(dir string) (Signer, bool) {
 	// paths cannot drift.
 	var (
 		anchorCert = filepath.Join(dir, filepath.Base(CACertPath))
-		anchorKey  = filepath.Join(dir, filepath.Base(CAKeyPath))
 		signerCert = filepath.Join(dir, filepath.Base(SigningCertPath))
 		signerKey  = filepath.Join(dir, filepath.Base(SigningKeyPath))
 	)
@@ -72,11 +69,6 @@ func resolveSignerIn(dir string) (Signer, bool) {
 			// identical bytes mean there is no chain to append.
 			Chain: !sameFile(signerCert, anchorCert),
 		}, true
-	}
-	if fileExists(anchorKey) && fileExists(anchorCert) {
-		// Pre-intermediate VM: it still signs with the root key until
-		// `mpd-virt refresh-ca` migrates it.
-		return Signer{CertPath: anchorCert, KeyPath: anchorKey}, true
 	}
 	return Signer{}, false
 }

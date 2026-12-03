@@ -22,9 +22,10 @@ Mac
   │  route 10.163.0.0/16 via 10.162.1.254, /etc/resolver/mpd.test → 10.162.1.254
   │
 mpd-gw  (mpd-virt's gateway container)
-  │  mpdgw 10.162.1.254   NAT to the internet; DNS for the Mac
+  │  mpdgw 10.162.1.254   NAT out (internet, LAN); DNS for the Mac
   │  mpdnet 10.162.2.254  WireGuard endpoint :51820
-  │  wg0 10.162.0.1       dnsmasq; NNN.mpd.test → 10.163.NNN.1
+  │  wg0 10.162.0.1       dnsmasq; NNN.mpd.test → 10.163.NNN.1,
+  │                       LAN names from `mpd-virt gw server add`
   │
 VM mpd-<NNN>  (managed)
   │  link on mpdnet 10.162.2.0/24: ssh from the Mac (.1), mDNS, WireGuard to .254

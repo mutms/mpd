@@ -99,7 +99,7 @@ Shipped scripts:
 - `assets/vm/hooks/mpd-post-setup.d/50-phpstorm-install.sh`
 
 Both are one `exec` of the matching `*-install-app` tool, which no-ops
-unless the developer has seeded a tarball through their mpd-virt overlay
+unless the developer has seeded a tarball through `~/.mpd-virt/installers/`
 *and* the IDE is not already installed. That is the pattern to copy:
 **put the conditions in the tool, not in the hook** — a hook that fires
 on every setup has to be cheap and silent when there is nothing to do.

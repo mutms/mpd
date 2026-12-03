@@ -44,10 +44,8 @@ const (
 	// StateDir: it is mpd's configuration of the VM, not operational state.
 	DnsmasqConfPath = ConfDir + "/dnsmasq.conf"
 	// CACertPath is the trust anchor: the certificate every trust store on
-	// this VM is told about. CAKeyPath is its private key, which is present
-	// only on VMs that sign with the anchor directly — see SigningCertPath.
+	// this VM is told about. Its key never reaches a VM.
 	CACertPath = CARootDir + "/rootCA.pem"
-	CAKeyPath  = CARootDir + "/rootCA-key.pem"
 
 	// SigningCertPath and SigningKeyPath are the CA this VM signs leaf
 	// certificates with — not necessarily the anchor; see

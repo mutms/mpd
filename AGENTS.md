@@ -36,7 +36,7 @@ paths with the same hostname-derived identity (mpd-<NNN>, via
 `net.Current`). They differ in setup: a sandbox generates its own
 self-signed CA in the VM; a managed VM gets its CA pushed by `mpd-virt`,
 which also writes `/etc/mpd/gw.json` — the file whose presence makes
-`mpd --vm-setup` bring up `wg0` to the gateway and lock `eth0` down.
+`mpd --vm-setup` bring up `wg0` to the gateway and lock the VM's link down.
 
 `README.md` is deliberately terse; this file carries the depth. Keep the
 long-form background here, not in README.

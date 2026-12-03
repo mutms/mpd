@@ -108,7 +108,7 @@ Mac
   │  route 10.163.0.0/16 + split DNS for mpd.test → via mpd-gw
   │
 mpd-gw (mpd-virt's gateway container) — the VM's only way out: WireGuard
-  │  endpoint on mpdnet, NAT to the internet, DNS for mpd.test
+  │  endpoint on mpdnet, NAT out (internet, LAN), DNS for mpd.test
   │
 VM (Debian Trixie, mpd-<NNN>)
   │  link (mpdnet): accepts SSH from the Mac and mDNS only; sends only
@@ -492,8 +492,8 @@ scoped to one repository, read-only unless the VM must push there, hands
 over that repository and nothing else, and is revoked in one place. If a
 VM needs unattended git access, that is the shape to give it.
 
-`mpd-virt uninstall` on the Mac stops the VMs (they are kept), removes
-the host-side state and ssh-config blocks, and tells you how to remove
+`mpd-virt uninstall` on the Mac deletes the VMs and the gateway, removes
+the host-side state and the ssh-config block, and tells you how to remove
 the CA from the Keychain. The host's `~/.mpd-virt/conf/caroot/` is kept
 on purpose, so a re-setup reuses the same CA. In-VM state lives under
 `/var/lib/mpd/` on the VM filesystem and is wiped when the VM itself is

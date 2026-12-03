@@ -135,8 +135,8 @@ GUEST_PKGS=(
 # Dash to Dock, its Extensions app and dconf-cli give the desktop a dock.
 # ffmpeg and the fonts make headless renders match a real desktop.
 #
-# --no-install-recommends below keeps NetworkManager out: the VM runs
-# systemd-networkd.
+# --no-install-recommends below keeps the desktop from pulling in a network
+# stack: the VM keeps the one it has.
 DESKTOP_PKGS=(
     gnome-session gnome-session-xsession gdm3
     gnome-terminal gnome-control-center

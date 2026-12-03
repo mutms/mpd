@@ -68,28 +68,9 @@ func TestResolveSigner(t *testing.T) {
 		}
 	})
 
-	t.Run("pre-migration VM still signs with the root", func(t *testing.T) {
-		// A VM provisioned before per-VM intermediates must keep working
-		// until `mpd-virt refresh-ca` migrates it.
-		dir := t.TempDir()
-		write(t, dir, "rootCA.pem", anchorPEM)
-		write(t, dir, "rootCA-key.pem", "key")
-
-		got, ok := resolveSignerIn(dir)
-		if !ok {
-			t.Fatal("expected a signer")
-		}
-		if got.KeyPath != filepath.Join(dir, "rootCA-key.pem") {
-			t.Errorf("signed with %s, want the root key", got.KeyPath)
-		}
-		if got.Chain {
-			t.Error("Chain = true, but the root signed directly")
-		}
-	})
-
-	t.Run("interrupted migration prefers the intermediate", func(t *testing.T) {
-		// Both keys present: refresh-ca pushed the intermediate but died
-		// before deleting the root key. The root must not win here.
+	t.Run("a stray root key is never used", func(t *testing.T) {
+		// The root key never belongs on a VM; if one is there, the
+		// intermediate still signs.
 		dir := t.TempDir()
 		write(t, dir, "rootCA.pem", anchorPEM)
 		write(t, dir, "rootCA-key.pem", "root-key")
@@ -101,7 +82,7 @@ func TestResolveSigner(t *testing.T) {
 			t.Fatal("expected a signer")
 		}
 		if got.KeyPath != filepath.Join(dir, "vmCA-key.pem") {
-			t.Errorf("signed with %s, want the intermediate even though the root key is still present", got.KeyPath)
+			t.Errorf("signed with %s, want the intermediate", got.KeyPath)
 		}
 	})
 

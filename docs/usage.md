@@ -463,7 +463,7 @@ Stack-independent ones first:
 | `claude-install`                | Idempotent install of Claude Code (Anthropic's CLI) to `~/.local/bin/claude` via the upstream `curl \| bash` installer. Re-runs no-op.                                                                                                                                                                                                     |
 | `node-install`                  | Idempotent install of nvm + Node.js (LTS by default) into `$HOME/.nvm/` (upstream-standard). After install, `nvm`/`node`/`npm` are on PATH for new login shells; `nvm install <ver>` then works without sudo. Re-runs no-op.                                                                                                               |
 | `vscode-install`                | Idempotent install of Visual Studio Code from Microsoft's own Debian repository (`packages.microsoft.com/repos/code`, signed key in its own keyring), added to the GNOME dash, with the Marp extension for writing Markdown slide decks. `--no-extensions` for the editor alone.  |
-| `phpstorm-archive-app`          | Pack this VM's Toolbox-installed PhpStorm backend into `/opt/mpd/assets/installers/phpstorm.tgz`, and print the `scp` line that seeds it into every future VM through your mpd-virt overlay.                                                                                                                                               |
+| `phpstorm-archive-app`          | Pack this VM's Toolbox-installed PhpStorm backend into `/opt/mpd/assets/installers/phpstorm.tgz`, and print the `scp` line that seeds it into every future VM through `~/.mpd-virt/installers/` on your Mac.                                                                                                                                               |
 | `phpstorm-install-app`          | Unpack `/opt/mpd/assets/installers/phpstorm.tgz` (or `~/install/phpstorm.tgz`) into the Toolbox apps directory, so a fresh VM skips the three-gigabyte backend download. No-ops when PhpStorm is already there or neither tarball is.                                                                                                      |
 | `trycloudflare-install`         | Idempotent install of `cloudflared` from Cloudflare's apt repo. Re-runs no-op.                                                                                                                                                                                                                                                             |
 | `trycloudflare-start <project>` | Expose one project on a public `https://<h>.trycloudflare.com` quick tunnel; runs in the foreground, Ctrl-C to stop. The tunnel URL becomes the site's single URL for its lifetime (Moodle redirects `.mpd.test` visitors to it) and reverts on stop. One tunnel per VM. **Exposes a dev site publicly — see [security.md](security.md).** |
@@ -1007,7 +1007,7 @@ mpd start <project>              # per project still missing. Recreates the
 # Manual in-VM reset (no --uninstall verb on mpd):
 rm -rf /var/lib/mpd                    # blow away state + identity in the VM
 
-# Delete the VM itself: on a Mac, `mpd-virt remove --full <NNN>` and
+# Delete the VM itself: on a Mac, `mpd-virt remove <NNN>` and
 # `mpd-virt create <NNN>` again; a sandbox reverts to its pre-setup
 # snapshot, then re-runs the setup script.
 ```

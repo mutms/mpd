@@ -313,7 +313,7 @@ check written that way mints a new key on every run. The same 0700 trap as
 the glob entry above.
 
 **Diagnose.** Compare `sudo wg show wg0 public-key` on the VM with the
-VM's line in `container exec mpd-gw gw peer list` on the Mac.
+VM's line in `mpd-virt gw peer list` on the Mac.
 
 **Fix.** `EnsureWireGuard` (`go/internal/vm/wg.go`) checks with
 `sudo test -s` and restarts the tunnel only when the conf changed. To
