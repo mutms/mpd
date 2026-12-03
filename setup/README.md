@@ -16,18 +16,17 @@ If you're new and don't know which to pick — start with **sandbox**.
 | Platform | Path | What it gives you                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 |---|---|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Sandbox** (any hypervisor — UTM, Parallels, Hyper-V, VirtualBox, VMware, virt-manager, …) | [`mpd-sandbox-setup.sh`](mpd-sandbox-setup.sh) | Install Debian Trixie with the GNOME desktop in your hypervisor, set the hostname to `mpd-<NNN>` (a 3-digit id in 100..254), snapshot, run the script inside the VM (wget one-liner in the top-level README). mpd lives entirely inside the VM; the host gets zero DNS/route/trust changes. The hypervisor owns VM lifecycle from its own GUI.                                                                                                                                                                                                         |
-| **Managed VM from a macOS or Linux host** | [`mpd-virt`](https://github.com/mutms/mpd-virt) (separate repo) | CLI orchestrator. `create` provisions a VM (UTM or Apple container on macOS; libvirt/KVM on Linux; a Proxmox clone from either); `adopt <NNN> [IP]` adopts any Debian Trixie VM, including one you made in Parallels, prepared with [`mpd-prepare-adopt.sh`](mpd-prepare-adopt.sh). Drives the bootstrap pipeline over SSH and wires host reachability (mpd-proxy overlay or SOCKS, DNS resolver, CA trust). `mpd-virt remove` / `uninstall` un-adopt and tear the host side down. |
+| **Managed VM on a Mac** | [`mpd-virt`](https://github.com/mutms/mpd-virt) (separate repo) | Runs mpd VMs as Apple containers behind its gateway container. |
 
 **Sandbox** is the lowest-friction path: one bash script, runs inside
 the VM, no host configuration, works on any hypervisor that boots a
-Debian Trixie desktop. `mpd-virt` reaches *into* a Debian Trixie VM
-from your macOS or Linux host — pick it when you want your laptop's own
-browser to resolve `*.mpd.test` directly.
+Debian Trixie desktop; you work from the VM's own desktop. Pick
+`mpd-virt` on an Apple-silicon Mac when you want the Mac's own browser
+and IDE to reach `*.mpd.test` directly.
 
 ## Prepare the guest: disable in-guest automatic updates
 
-Applies to any Debian guest you **keep and reuse** — a sandbox VM, or a
-template you clone from. Run these inside the guest, once, while
+Applies to a sandbox VM you **keep and reuse**. Run these inside the guest, once, while
 preparing it:
 
 ```bash
@@ -80,28 +79,18 @@ built-in 120-second default applies to `apt`, not `apt-get` — which is
 why the wrapper sets it explicitly.
 
 The reason to turn them off anyway is determinism, not speed. Every
-bootstrap runs `apt-get` itself, and a kept guest gets rebuilt when its
-hypervisor tooling changes (new Parallels Tools, say) — so a guest that
-*also* updates itself adds nondeterminism without adding currency, and
-can pull in package versions the image was never tested with. Nothing
+bootstrap runs `apt-get` itself, so a guest that *also* updates itself
+adds nondeterminism without adding currency. Nothing
 in mpd uses PackageKit — but parts of the GNOME desktop do, on demand,
 which is why it stays unmasked and only its schedulers go away.
-
-VMs `mpd-virt create` builds from a cloud image have no desktop, so
-`packagekitd` never runs there — but the `apt-daily` timers still run, and
-possibly `unattended-upgrades` too.
 
 ## What's not here
 
 - **Cloud-provider-specific tooling** (Hetzner Cloud images, AWS AMIs,
   GCP, Azure) — none planned at the moment. The sandbox path on a
   cloud Debian instance with GNOME is the closest current option.
-- **Proprietary Windows hosts** — not planned. WSL2 is not a real VM,
-  and nobody is going to maintain a bootstrap for the proprietary
-  Hyper-V.
-- **Docker Desktop / OrbStack as alternative backends** — mpd uses
-  rootful Podman inside a real VM. Other container backends aren't
-  supported.
+- **Docker Desktop / OrbStack** — mpd uses rootful Podman inside a
+  real VM (or an Apple container, via mpd-virt).
 
 ## Each script is self-contained
 
@@ -120,10 +109,8 @@ with nothing else from this repo present:
   the repo to `/opt/mpd`, anything goes — that's mpd's normal
   build/setup flow, and the user has the full repo.
 
-`mpd-sandbox-setup.sh` takes a fresh desktop VM over;
-`mpd-prepare-adopt.sh` (the pre-step for `mpd-virt adopt`) follows the
-same single-file shape. There are no per-host-platform directories any
-more: the host side is `mpd-virt`'s job, on macOS and Linux alike.
+`mpd-sandbox-setup.sh` takes a fresh desktop VM over. Managed VMs
+need no in-VM script: they are Apple containers that `mpd-virt` runs.
 
 **Note for AI agents working in this repo:** keep these scripts
 single-file — no relative paths into other parts of the repo, no

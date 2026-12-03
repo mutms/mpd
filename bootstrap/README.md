@@ -16,16 +16,6 @@ nothing. There is no orchestrator; callers list the steps.
 
 ## Scripts
 
-### 00-reset-vm-clone.sh
-
-Takes one mandatory argument, `mpd-<NNN>`. Gives a **cloned** VM a
-fresh identity: sets the hostname (and the `127.0.1.1` line in
-`/etc/hosts`), regenerates `/etc/machine-id` and the SSH host keys.
-Reboot afterwards. Plain Debian, no mpd involved — for hypervisors
-that clone without cloud-init (UTM, Parallels). The MAC address
-stays the hypervisor's job; the script prints the current one as a
-reminder.
-
 ### 10-passwordless-sudo.sh
 
 Interactive, may ask for root password once.
@@ -46,8 +36,7 @@ no-op without openssh-server.
 `apt-get update` + `dist-upgrade`, adds the Sury and PGDG apt repos,
 then **the Debian package list**: build deps, networking diagnostics, everything
 the control plane needs at run time (podman, dnsmasq-base, caddy, WireGuard, nftables, …),
-the DB clients, agent tooling, avahi + qemu-guest-agent
-(enabled; started where systemd runs and the hypervisor device exists),
+the DB clients, agent tooling, avahi (`mpd-<NNN>.local` over mDNS),
 and a minimal GNOME desktop with Chromium and chromedriver. The desktop is
 only installed: the boot target is put back as it was and gdm3 is stopped
 again on a VM that was headless.
@@ -59,49 +48,17 @@ Creates `/opt/mpd` + `/var/lib/mpd` owned by the dev user; clones or fast-forwar
 the mpd repo; `make install`; puts `/opt/mpd/bin`, `assets/vm/bin` and `~/.local/bin`
 on PATH via `~/.bashrc`.
 
-## Invocation flows
+## Who runs what
 
-### Sandbox VM (user-driven, inside the VM)
-
-`setup/mpd-sandbox-setup.sh` gates the hostname and sudo itself,
-converts the network stack, then runs 20 + 30 from GitHub, `mpd
---vm-setup`, and the sandbox extras (pre-warm, GNOME launcher). It skips
-15 on purpose: a sandbox may have no SSH key at all.
-
-### Managed VM (`mpd-virt adopt` / `mpd-virt create`)
-
-The orchestrator reaches a VM that has SSH key auth, then runs the
-steps over SSH, pushes the CA (needs `/var/lib/mpd` from step 30), and
-finishes with `mpd --vm-setup`:
-
-```text
-ssh -t … bash <(wget -qO- …/bootstrap/10-passwordless-sudo.sh)   # no-op on cloud-init VMs
-ssh    … bash <(wget -qO- …/bootstrap/15-secure-ssh.sh)
-ssh    … bash <(wget -qO- …/bootstrap/20-install-software.sh)
-ssh    … bash <(wget -qO- …/bootstrap/30-mpd-build.sh)
-ssh    … mpd --vm-setup
-```
-
-Cloud-init flows handle sudo in their `user-data`, so step 10 is a
-silent no-op there. `mpd-virt` fetches the scripts at `bootstrapRef` in its
-`adopt.go`. That is `main` during development; it will be pinned to a
-reviewed commit before the first public release.
-
-### Template VM (pre-run 10, 15 and 20)
-
-Give a staging VM the hostname `mpd-template` (or `mpd-template-<x>`),
-run 10, 15 and 20 in it, shut it down and clone from it. A clone reset with
-`00-reset-vm-clone.sh mpd-<NNN>` adopts in the time of step 30 + `mpd --vm-setup` alone, and —
-thanks to qemu-guest-agent and avahi — reports its IP to the hypervisor
-and over mDNS, so `mpd-virt adopt <NNN>` finds it without an address.
-Step 20 re-runs during adoption and converges a template that has gone
-stale.
-
-### Apple container image (mpd-virt)
-
-`container/Containerfile` in mpd-virt runs step 20 at image-build time
-(as root; the script's per-command `sudo` is then a no-op), so a VM
-from the image is pre-baked like a template VM.
+- **Sandbox VM:** `setup/mpd-sandbox-setup.sh` gates the hostname and
+  sudo itself, then runs 20 + 30 from GitHub, `mpd --vm-setup` and the
+  sandbox extras. It skips 15: a sandbox may have no SSH key.
+- **Managed VM:** mpd-virt's `mpd-vm` image runs 20 at build time (as
+  root; the per-command `sudo` is a no-op) and builds mpd in from a copy of
+  this repo instead of running 30. `mpd-virt create` then hands
+  `/opt/mpd` to the dev user and runs `mpd --vm-setup`.
+- **10 and 15** are standalone helpers for your own Linux VMs; nothing
+  runs them automatically.
 
 ## Environment variables
 

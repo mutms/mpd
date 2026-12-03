@@ -22,11 +22,6 @@ route and DNS) are in `mpd-virt`'s own documentation.
 Rationale: prevents UID/ownership drift and reduces risk of
 permission-related breakage or accidental data loss.
 
-The exception is mpd-proxy on the host: `sudo mpd-proxy up` needs root
-to create the tunnel device, the route and the resolver hook, then drops
-to the invoking user. mpd-proxy is optional — a SOCKS5 proxy over SSH
-or RDP to the VM desktop works without it.
-
 ## What is being protected
 
 **The workstation — not the VM.**
@@ -60,16 +55,11 @@ Ranked, weakest first:
    reproducibility and convenience, not confinement. Do not treat them
    as a security boundary. Hardening them
    would change nothing while sudo is passwordless by design.
-2. **The hypervisor VM — the basic protection.** Parallels, Apple
-   Virtualization, UTM, KVM. This is the first boundary that matters. It
-   is what separates a malicious `postinstall` script from the
-   workstation's filesystem, keychain and SSH keys. Everything in "What
-   is being protected" rests on this layer.
-3. **A dedicated host — the real safety.** Running the VM on separate
-   hardware (Proxmox) removes the shared-kernel and shared-hypervisor
-   attack surface. A hypervisor escape on the workstation reaches the
-   workstation. On a dedicated box it reaches a machine that holds
-   nothing of value.
+2. **The VM — the protection.** An Apple container (each runs in its own
+   lightweight VM) for a managed VM, a hypervisor VM for a sandbox. This
+   is the boundary that matters. It is what separates a malicious
+   `postinstall` script from the workstation's filesystem, keychain and
+   SSH keys. Everything in "What is being protected" rests on this layer.
 
 ### Prior art: GitHub's self-hosted runner guidance
 
@@ -108,100 +98,79 @@ resets it between projects:
   VM carrying a key right now". See "Agent forwarding and IDE key
   relays".
 
-**Moving the VM further from the workstation improves security**, even
-though it exposes the VM more. Proxmox puts the untrusted environment on
-a different physical machine: the workstation gains isolation, the VM
-gains exposure (a LAN instead of a NAT'd host-only network). That is the
-right trade. It hardens the asset that matters at the expense of the
-asset that is designed to be thrown away.
-
 ## Trust boundaries
 
+A managed VM (mpd-virt on a Mac):
+
 ```
-Laptop
-  │  always: SSH (tcp/22, key only) → the dev shell and management
-  │    • optional SOCKS5 proxy (ssh -D) uses this SSH connection: it opens
-  │      127.0.0.1:1080 on the laptop, nothing new on the VM
-  │  optional: WireGuard overlay (udp/51820, mpd-proxy) → the whole container /24
-  │  optional: RDP (tcp/3389, after rdp-start, password) → the VM's GNOME desktop
+Mac
+  │  SSH (tcp/22, key only) over mpdnet → the dev shell and management
+  │  route 10.163.0.0/16 + split DNS for mpd.test → via mpd-gw
   │
-VM host (Debian Trixie)     exposes :22 (sshd) + :51820 (wg, silent until a
-  │                         peer is registered) + udp/5353 (mDNS, discovery only)
-  │                         on its LAN IP; :3389 only while RDP is on
+mpd-gw (mpd-virt's gateway container) — the VM's only way out: WireGuard
+  │  endpoint on mpdnet, NAT to the internet, DNS for mpd.test
   │
-  │  mpdbr0 bridge — two VM addresses; nothing binds the LAN IP
+VM (Debian Trixie, mpd-<NNN>)
+  │  eth0 (mpdnet): accepts SSH from the Mac and mDNS only; sends only
+  │                 WireGuard to mpd-gw and mDNS
+  │  wg0 → mpd-gw: all of the VM's own traffic, and the Mac's into the subnet
+  │
+  │  mpdbr0 bridge — two VM addresses
   │    10.163.<NNN>.1  dnsmasq :53 — resolver for .test (also on .2 and loopback)
   │                    caddy   :80  — redirect to :443
   │                    caddy   :443 — TLS for the zone apex → mpd --web
   │    10.163.<NNN>.2  mpd-caddy :443 — TLS for every project vhost
   │
-  mpd-internal network (10.163.<NNN>.0/24) — sealed from the LAN (nft
-    │                         firewall on the prerouting hook, ahead of
-    │                         netavark's DNAT; only the bridge and wg0 route in)
+  mpd-internal network (10.163.<NNN>.0/24) — sealed (nft firewall on the
+    │                         prerouting hook, ahead of netavark's DNAT;
+    │                         only the bridge and wg0 route in)
     +-- DB containers            (10.163.<NNN>.10–.99)
     +-- extra service containers (10.163.<NNN>.100–.199 — optional, plain
                                   HTTP: mailpit, adminer)
 
 <NNN> is the VM's id, from its hostname mpd-<NNN>. Each VM owns a
-distinct /24 and a distinct
-DNS zone (<NNN>.mpd.test) — see docs/networking.md.
+distinct /24 and a distinct DNS zone (<NNN>.mpd.test) — see
+docs/networking.md.
 ```
 
-**The container subnet is not reachable from the LAN or from the public
-side of the VM.** The developer's laptop reaches the whole /24 through
-sshd (SOCKS or ProxyJump), or over the optional WireGuard overlay
-(`mpd-virt` sets the peer's AllowedIPs to the /24). An in-VM nftables
-firewall (`mpd-firewall.service`, installed by `mpd --vm-setup`) drops
-any new connection into `10.163.<NNN>.0/24` from any interface other
-than the bridge and `wg0`. It runs on the prerouting hook ahead of
-netavark's DNAT, so a container port published on a subnet address is
-sealed too. A second rule on the forward hook drops every new connection
-arriving from outside a container bridge or `wg0`, whatever its
-destination, so podman's default network and any published port are
+A **sandbox** has the same inside (bridge, sealed subnet) but no gateway
+and no `wg0`: its link is whatever the hypervisor gives it, it is used
+from its own desktop, and nothing on the host is set up. It runs no sshd
+unless you install one.
+
+**The container subnet is not reachable from the VM's own network.** An
+in-VM nftables firewall (`mpd-firewall.service`, installed by `mpd
+--vm-setup`) drops any new connection into `10.163.<NNN>.0/24` from any
+interface other than the bridge and `wg0`. It runs on the prerouting hook
+ahead of netavark's DNAT, so a container port published on a subnet
+address is sealed too. A second rule on the forward hook drops every new
+connection arriving from outside a container bridge or `wg0`, whatever
+its destination, so podman's default network and any published port are
 covered without naming them. Container→internet (masquerade) is not
-affected.
+affected. The Mac reaches the subnet through mpd-gw and `wg0`.
 
-So the VM exposes **two ports, both cryptographically authenticated**,
-plus one discovery responder that accepts no connections:
+On a managed VM the same firewall confines `eth0`:
 
-- **`tcp/22` — SSH.** Pubkey-only, root login disabled. Always open.
-  The SOCKS5 proxy and ProxyJump are SSH connections to this port.
-- **`udp/51820` — WireGuard.** Used only with mpd-proxy. The laptop's
-  mpd-proxy is the only authorised peer; wg silently drops everything
-  else, so without mpd-proxy the port answers nobody.
-- **`udp/5353` — mDNS.** avahi-daemon answers `mpd-<NNN>.local`, which
-  is how `mpd-virt adopt` finds a VM without being given its address. It
-  publishes the hostname and IP and nothing else. systemd-resolved's
-  LLMNR responder (`5355`), which would be a second one, is switched off
-  by `mpd --vm-setup`.
+- **in:** `tcp/22` from the Mac's mpdnet address (`10.162.2.1`) only —
+  pubkey-only, root login disabled — and `udp/5353` (mDNS: avahi answers
+  `mpd-<NNN>.local` with the hostname and IP, nothing else; LLMNR is
+  switched off by `mpd --vm-setup`).
+- **out:** WireGuard to mpd-gw (`10.162.2.254:51820`) and mDNS.
+  Everything else leaves through `wg0`.
 
 Everything else — portal, project HTTPS, databases, extra services —
-sits behind those two ports. Nothing is published on the VM's
-LAN address.
+sits on the bridge and the sealed subnet.
 
-**The optional third port: `tcp/3389` — RDP.** `rdp-start` installs
-and starts xrdp so the VM's GNOME desktop can be reached from a device
-that cannot hold an SSH tunnel or the WireGuard overlay, such as a
-tablet. It is off after every bootstrap, it is never enabled for you,
-and `rdp-stop` removes it again. It is the one port protected by the
-dev user's **password** (xrdp authenticates through PAM), not a key.
+**`tcp/3389` — RDP, opt-in.** `rdp-start` installs and starts xrdp so a
+sandbox's GNOME desktop can be reached from a device without SSH, such as
+a tablet. It is off after every bootstrap, never enabled for you, and
+`rdp-stop` removes it again. It is the one port protected by the dev
+user's **password** (xrdp authenticates through PAM), not a key.
 `rdp-start` turns SSH password authentication off (once a key is
-installed), so the password works for RDP only. Expose the port on a
-hypervisor's host-only network, or on a private network behind a
-bastion or a zero-trust tunnel. Not on the open internet. See
-"Intentional compromises".
-
-**Topology does not matter.** Because only
-ssh and wg (and RDP, if you turned it on) are reachable over the
-network, a VM is safe to run anywhere the laptop can reach it by IP:
-
-- **Desktop hypervisor** (Parallels, UTM, Apple container, libvirt) — a
-  NAT'd host-only network the laptop owns.
-- **LAN- or datacentre-hosted** (Proxmox, a cloud VM) — a routable IP,
-  even a public one. A LAN neighbour or an internet scanner sees only wg
-  (silent) and ssh (pubkey-only). The container subnet is invisible to
-  them. This is **preferred**: the untrusted environment leaves the
-  workstation entirely, and the small exposed surface makes that safe.
+installed), so the password works for RDP only. Expose it on a host-only
+network, or on a private network behind a bastion or a zero-trust
+tunnel. Not on the open internet. A managed VM's `eth0` does not accept
+it. See "Intentional compromises".
 
 **Who is trusted**: the developer. They have full access to everything:
 SSH into the VM, read/write on all source code, admin access to all
@@ -213,22 +182,17 @@ in a convenient environment.
 
 ## Network access control
 
-Nothing is published on the VM's own LAN address. caddy and dnsmasq bind
-only the VM's bridge addresses `10.163.<NNN>.1` and `.2`. Every container address
-is inside `10.163.<NNN>.0/24`. The nftables firewall
-(`mpd-firewall.service`, installed by `mpd --vm-setup`) drops new
-inbound connections into that subnet from any interface but the bridge
-and `wg0`. So the container subnet is reachable by the VM itself and by
-the developer's laptop (over the WireGuard overlay, or through sshd via
-SOCKS/ProxyJump), and never from the LAN or a public network.
+caddy and dnsmasq bind only the VM's bridge addresses `10.163.<NNN>.1`
+and `.2`. Every container address is inside `10.163.<NNN>.0/24`, which
+the firewall above seals from everything but the bridge and `wg0`. So the
+container subnet is reachable by the VM itself and, on a managed VM, by
+the Mac through mpd-gw — never from the VM's own network.
 
 `net.ipv4.ip_forward=1` stays on because netavark needs it for the
 container→internet masquerade. The firewall blocks forwarding *into* the
 subnet only. The two are independent: outbound NAT keeps working,
 inbound routing is denied. An mpd VM is therefore safe even on an
-untrusted network. Its only exposed ports are sshd, WireGuard and the
-mDNS responder, plus `tcp/3389` on a VM where you ran `rdp-start`. See
-`docs/networking.md`.
+untrusted network. See `docs/networking.md`.
 
 ## Portal security
 
@@ -253,9 +217,9 @@ name from the project name (see "Database credentials" below).
 The package doc states these rules. They hold with or without
 authentication: a password would change who may look, not what the page
 may do. There is no authentication today. Anything that can reach the
-gateway `.1` can read it: the laptop over the overlay or the SOCKS
-tunnel, and project code running on the VM. It is not reachable from
-the LAN.
+bridge `.1` can read it: the Mac through mpd-gw, the sandbox's own
+desktop, and project code running on the VM. It is not reachable from
+the VM's own network.
 
 ## Test identity provider (zitadel)
 
@@ -302,7 +266,7 @@ mpd Root CA                        key: workstation only, never copied
 
 | Provisioned by                   | Anchor                           | Signer                      | Root key in the VM? |
 |----------------------------------|----------------------------------|-----------------------------|---------------------|
-| `mpd-virt` (macOS or Linux host) | `rootCA.pem`                     | zone-constrained `vmCA.pem` | **No**              |
+| `mpd-virt` (Mac)                 | `rootCA.pem`                     | zone-constrained `vmCA.pem` | **No**              |
 | sandbox / no CA material         | self-signed, generated in the VM | the same certificate        | Yes — it made it    |
 
 Only the last row has a VM holding a CA key that can sign for the whole
@@ -345,8 +309,8 @@ the issuer's date while the leaf still looks valid.
 
 **Host-only trust rule.** CAs flow host → VM only. The host trust store
 only ever trusts certificates the host generated itself. `mpd-virt`
-generates the CA on the host *before* creating the VM and pushes it into
-the VM at provisioning time.
+generates the CA on the Mac and pushes the VM's intermediate in at
+`create`.
 
 ### Certificate types
 
@@ -378,24 +342,22 @@ that code already serves.
 
 One SSH endpoint, pubkey-only:
 
-- **The VM** (`tcp/22` on its LAN IP) — the dev shell, management, and
-  the SOCKS base. Root login disabled.
+- **The VM** (`tcp/22`; on a managed VM only from the Mac) — the dev
+  shell and management. Root login disabled.
 
-`ssh mpd-<NNN>`, the single alias mpd-virt writes, lands there directly:
-there is no second hop, because PHP, the tools, the IDE backend and the
-agent all run on the VM. No published ports on the VM's LAN address.
+`ssh mpd-<NNN>`, the alias mpd-virt writes, lands there directly: there
+is no second hop, because PHP, the tools, the IDE backend and the agent
+all run on the VM.
 
 File transfer has no endpoint of its own. The data volume is mounted on
 the VM at `/srv`, so `/srv/backups/` is reached over that same sshd.
 
-The VM's host key is generated by its own installer and pinned by
-`mpd-virt adopt` into `~/.mpd-virt/<NNN>/known_hosts`, which the managed
-ssh-config block points `UserKnownHostsFile` at. It is the only host key
-to manage.
+A managed VM generates its host key on first boot; `mpd-virt create`
+pins it in `~/.mpd-virt/<NNN>/known_hosts`, which the managed ssh-config
+block points `UserKnownHostsFile` at. It is the only host key to manage.
 
-**Lost the laptop's private key?** Reach the VM through the hypervisor's
-own guest console (or single-user mode) and replace
-`~/.ssh/authorized_keys` with your new public key directly. There is no
+**Lost the Mac's private key?** `container exec mpd-<NNN>` gets a root
+shell without SSH; replace `~/.ssh/authorized_keys` there. There is no
 network path in without a trusted key.
 
 ### Agent forwarding and IDE key relays
@@ -455,8 +417,9 @@ it: `ls -d /tmp/ssh-* /tmp/saf*`.
 
 ### RDP (opt-in, off by default)
 
-`rdp-start` opens `tcp/3389` onto the VM's GNOME desktop for devices
-that cannot run an SSH tunnel or the WireGuard overlay. xrdp
+`rdp-start` opens `tcp/3389` onto the VM's GNOME desktop for a device
+without SSH, such as a tablet (sandbox VMs; a managed VM's `eth0` does
+not accept it). xrdp
 authenticates through PAM, so this endpoint is protected by the dev
 user's Unix **password**. It is the only password-authenticated endpoint
 mpd ever opens, and the reason the tool prompts for one: on an mpd VM
@@ -466,10 +429,9 @@ To limit the blast radius to RDP alone, `rdp-start` writes
 `/etc/ssh/sshd_config.d/20-mpd-no-ssh-password.conf`
 (`PasswordAuthentication no`) once it has confirmed a key is installed,
 so the new password cannot be used against sshd. When there is no key
-yet it warns instead of locking you out. (A managed or prepared VM
-normally already has the stricter `10-mpd.conf` from
-`bootstrap/15-secure-ssh.sh`, which also disables root over SSH. The two
-drop-ins agree and coexist.)
+yet it warns instead of locking you out. (A VM that ran
+`bootstrap/15-secure-ssh.sh` already has the stricter `10-mpd.conf`,
+which also disables root over SSH. The two drop-ins agree and coexist.)
 
 `rdp-stop` disables the service and the port. The password stays set for
 the next `rdp-start`. `sudo passwd -l <user>` clears it, on a headless VM
@@ -485,10 +447,9 @@ Dev-only credentials, not designed for security:
 | MariaDB    | user/pass/db = `<project>` | `root` / `root`         |
 | MySQL      | user/pass/db = `<project>` | `root` / `root`         |
 
-Databases are reachable from inside containers, and from the laptop only
-by tunnelling through the VM's sshd (`ssh -L`) or the SOCKS proxy. The
-firewall seals their container IPs from direct outside access. No DB
-ports are exposed on the VM's LAN address.
+Databases are reachable from inside containers and the VM, and from the
+Mac through mpd-gw (or `ssh -L`). The firewall seals their container IPs
+from the VM's own network.
 
 ## Key and credential storage
 
@@ -518,10 +479,9 @@ The consequence is what matters. "The VM is the blast radius" holds only
 while a compromise cannot reach off the box. Authorize one VM's key on
 another machine and one bad `postinstall` reaches that machine too — a
 whole test fleet is a fair trade if every VM in it is disposable, a
-hypervisor or a Forgejo is not.
+Forgejo is not.
 
-If you want VM→VM access anyway — driving a nested `mpd-virt` fleet, say
-— run `ssh-keygen` yourself, so it is your decision on your own reading
+If you want VM→VM access anyway, run `ssh-keygen` yourself, so it is your decision on your own reading
 of what the key can reach. Prefer a key dedicated to that fleet over one
 that opens anything else, and use agent forwarding (`ssh -A`) for a
 one-off instead, in a session where no AI agent is running.
@@ -532,7 +492,7 @@ scoped to one repository, read-only unless the VM must push there, hands
 over that repository and nothing else, and is revoked in one place. If a
 VM needs unattended git access, that is the shape to give it.
 
-`mpd-virt uninstall` on the host stops the VMs (they are kept), removes
+`mpd-virt uninstall` on the Mac stops the VMs (they are kept), removes
 the host-side state and ssh-config blocks, and tells you how to remove
 the CA from the Keychain. The host's `~/.mpd-virt/conf/caroot/` is kept
 on purpose, so a re-setup reuses the same CA. In-VM state lives under
@@ -551,11 +511,10 @@ data volume, and the dev user on the VM owns it outright: a process there
 can read and write every project's source, dataroot and backups. This is
 intentional for a single-developer environment.
 
-Container IPs are unreachable from the LAN: the in-VM firewall drops
-routing into `10.163.<NNN>.0/24` from every interface except the bridge
-and `wg0`. The developer's laptop reaches the whole subnet, via the
-WireGuard overlay (mpd-proxy routes the `/24` through `wg0`) or via
-SOCKS/ProxyJump through sshd on the VM.
+Container IPs are unreachable from the VM's own network: the in-VM
+firewall drops routing into `10.163.<NNN>.0/24` from every interface
+except the bridge and `wg0`. The Mac reaches the whole subnet through
+mpd-gw and `wg0`.
 
 ## What mpd does NOT protect against
 
@@ -597,8 +556,8 @@ would be unacceptable in production.
 | Compromise                            | Rationale                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 |---------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Passwordless `sudo` inside containers | Dev needs root for package installs, service restarts, config changes. No security boundary between the dev user and root inside a container.                                                                                                                                                                                                                                                                                                                                     |
-| No web-server access control          | Every project is fully accessible through the project caddy: no auth, no IP restrictions. Access control is at the network level (the firewall seals the container subnet from the LAN; it is reached only over the developer's authenticated WireGuard/SSH), not at the web server.                                                                                                                                                                                           |
-| Extra services are plain HTTP         | mailpit and adminer serve unencrypted HTTP at their own container addresses (`http://<name>.svc.<NNN>.mpd.test:<port>/`). They are reachable only across the sealed subnet, over the developer's WireGuard overlay or SOCKS tunnel (both encrypted), so the plaintext hop exists only inside the trust boundary.                                                                                                                                                      |
+| No web-server access control          | Every project is fully accessible through the project caddy: no auth, no IP restrictions. Access control is at the network level (the firewall seals the container subnet; only the VM itself and the Mac through mpd-gw reach it), not at the web server.                                                                                                                                                                                           |
+| Extra services are plain HTTP         | mailpit and adminer serve unencrypted HTTP at their own container addresses (`http://<name>.svc.<NNN>.mpd.test:<port>/`). They are reachable only across the sealed subnet (from the Mac over the encrypted tunnel through mpd-gw), so the plaintext hop exists only inside the trust boundary.                                                                                                                                                      |
 | PostgreSQL `synchronous_commit=off`   | Trades a little crash durability for speed: an unclean shutdown loses at most the last fraction of a second of commits. Bounded, and no corruption. `full_page_writes` stays ON on purpose: turning it off risks a torn page postgres cannot repair, and unclean shutdowns are routine here (an OOM'd VM never runs `mpd --vm-stop`, so the graceful-shutdown hooks never fire). Losing seconds of work is an acceptable dev tradeoff; losing the database is not.                |
 | Behat uses a separate subdomain       | Behat runs on `behat.<project>.<NNN>.mpd.test` (HTTPS, same cert). Its browser is Debian's Chromium, driven by a chromedriver that listens on localhost only. The generated behat config sets `acceptInsecureCerts`, so the sessions work whether or not that Chromium trusts the mpd CA. |
 | Shared data volume                    | The VM and every container see `mpd-data-volume` at `/srv/`. A process in one can read/write data belonging to another. This is the single-volume design: simplicity over isolation.                                                                                                                                                                                                                                                                           |
@@ -617,27 +576,10 @@ user/pass/db makes setup trivial.
 **Why a private CA instead of self-signed certs?** One CA trust
 operation, then every project gets a trusted certificate
 automatically. No browser warnings, no `--insecure` flags, no per-cert
-trust clicks. The same root also signs certificates for other machines
-on the LAN (`mpd-virt server add`): a Proxmox host, a Forgejo, anything
-else under `*.mpd.test`, so one trusted root covers the whole local
-setup. Name constraints keep it limited to `mpd.test`.
+trust clicks. Name constraints keep it limited to `mpd.test`.
 
-**Why a WireGuard overlay (mpd-proxy) for daily use?** The laptop needs
-each VM's whole container subnet (project URLs are served at container
-IPs), while the subnet must *not* be exposed on the LAN. mpd-proxy runs
-one WireGuard `utun` on the laptop and adds each VM as a peer routing
-`10.163.<NNN>.0/24`, with one split-DNS resolver. Several VMs are
-reachable at once through one encrypted tunnel, with no per-VM route or
-`/etc/resolver` file, and it coexists with a corporate VPN. It is the
-daily driver for anyone running more than one VM. The LAN side stays
-sealed by the in-VM firewall, which exempts only the bridge and `wg0`.
-
-**Why SOCKS-over-SSH as the simple path?** mpd-proxy needs `sudo` (it
-creates a utun), which is more than an occasional user needs. `ssh -N
-mpd-<NNN>-socks` opens a SOCKS5 proxy on `127.0.0.1:1080` that tunnels
-through the VM over plain SSH. Point a dedicated browser at it (remote
-DNS on) and `*.mpd.test` resolves and serves via the VM's own caddy: no
-sudo, no overlay, one VM at a time. Trust the CA in that browser (or the
-System Keychain) and HTTPS works. **This is the recommended starting
-point for a new developer.** Move to mpd-proxy when you run VMs every
-day.
+**Why a gateway container?** The Mac needs each VM's whole container
+subnet (project URLs are served at container IPs), and the VM should
+reach nothing but its gateway. mpd-gw holds one WireGuard peer per VM
+and forwards `<NNN>.mpd.test` to each VM's resolver, so one route and one
+resolver file on the Mac cover every VM.

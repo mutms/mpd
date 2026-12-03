@@ -128,35 +128,6 @@ systemctl --user daemon-reload
 systemctl --user start dbus.socket
 ```
 
-## A `*.mpd.test` name stops resolving after a reboot
-
-**Symptoms.** Right after a reboot, `getent hosts <project>.<NNN>.mpd.test`
-on the VM answers nothing, and `grep 'BEGIN mpd' /etc/hosts` finds no
-block. `mpd --vm-start` repairs it; the next reboot breaks it again.
-
-**Cause.** Something rewrites `/etc/hosts` at boot. On a cloud-init image
-that is cloud-init's `update_etc_hosts` module, driven by
-`manage_etc_hosts: true` in the seed's user-data — Proxmox always sets it,
-and its UI cannot switch it off. The user-data outranks every file under
-`/etc/cloud/`, so a `manage_etc_hosts: false` drop-in changes nothing;
-the module has to be taken out of the list it runs from.
-
-**Diagnostic.**
-
-```bash
-grep -c 'Running module update_etc_hosts' /var/log/cloud-init.log   # grows by one per boot
-cat /etc/cloud/cloud.cfg.d/99-mpd.cfg                               # missing, or lists the module
-```
-
-**Fix.** `mpd --vm-setup` installs the drop-in (`assets/vm/cloud-init-99-mpd.cfg`
-→ `/etc/cloud/cloud.cfg.d/99-mpd.cfg`), which leaves cloud-init only the
-disk-grow modules. After the next reboot the grep count stays put and the
-block survives. The same drop-in is why an edit in Proxmox's cloud-init
-tab does not rename the VM or regenerate its SSH host keys. A VM from the Debian installer has
-no cloud-init and never shows this; if its `/etc/hosts` loses the block,
-look for whatever else edits the file (`grep -rl /etc/hosts /etc/dhcp
-/lib/dhcpcd /etc/NetworkManager`).
-
 ## A freshly published `*.mpd.test` URL is "host not found" for minutes, then resolves on its own
 
 **Symptoms.** You open `https://<project>.<NNN>.mpd.test/` right after
@@ -166,16 +137,16 @@ VM the name resolves the whole time (`getent hosts …` answers).
 
 **Cause.** The name was queried *before* `mpd start` published its record —
 a browser tab opened on a first attempt, or a probe. dnsmasq returned
-NXDOMAIN, and that negative answer was cached downstream (the host's stub
-resolver, and mpd-proxy) for the negative-cache TTL. Until it expires the
-client never re-asks, so the record that now exists is never seen.
+NXDOMAIN, and that negative answer was cached downstream (the Mac's
+resolver, the gateway's dnsmasq) for the negative-cache TTL. Until it
+expires the client never re-asks, so the record that now exists is never
+seen.
 
-**Diagnostic.** The mpd-proxy DNS log shows an early NXDOMAIN and then a gap
-before the next query for the same name:
+**Diagnostic.** The VM answers while the Mac does not:
 
 ```
-23:03:46 dns: <name>.<NNN>.mpd.test. A → 10.163.<NNN>.1:53 NXDOMAIN, 0 answer(s)
-23:06:41 dns: <name>.<NNN>.mpd.test. A → 10.163.<NNN>.1:53 NOERROR, 1 answer(s)
+ssh mpd-<NNN> getent hosts <name>.<NNN>.mpd.test   # answers
+dscacheutil -q host -a name <name>.<NNN>.mpd.test   # nothing
 ```
 
 **Fix.** mpd's resolver config sets `neg-ttl=1`
@@ -308,36 +279,13 @@ does this on every regeneration — do not "optimize" the flag away. For a
 one-off recovery: `caddy reload --config <Caddyfile> --adapter caddyfile
 --force`.
 
-## `systemctl start qemu-guest-agent` blocks forever
-
-**Symptoms.** A bootstrap or adoption script hangs at the guest-agent
-step. `systemctl start qemu-guest-agent` never returns and never fails.
-
-**Cause.** Debian's qemu-guest-agent unit has no `[Install]` section;
-udev starts it when the virtio-serial device appears. The unit carries
-`BindsTo=` on that `.device` unit, and device units have no job timeout —
-on a VM without the device (VirtualBox, bare metal, some hypervisor
-configs) the start job waits for it indefinitely instead of failing.
-
-**Diagnostic.** `ls /dev/virtio-ports/org.qemu.guest_agent.0` — absent
-means any `systemctl start qemu-guest-agent` will hang.
-
-**Fix.** Gate the start on the device, never attempt-and-catch:
-
-```bash
-[ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] && sudo systemctl start qemu-guest-agent
-```
-
-`bootstrap/20-install-software.sh` does exactly this. A hung job is
-cleared with `sudo systemctl cancel` (or list it: `systemctl list-jobs`).
-
 ## `mpd --vm-setup` fails at "try-restart systemd-resolved"
 
 **Symptoms.** The DNS-resolver step prints `Resolver listening…`, then
 `Failed to try-restart systemd-resolved.service: Unit
 systemd-resolved.service not found`, and setup aborts. Seen on a fresh
 "expert" Debian install (installer without the standard system utilities
-task), not on the cloud images or the GNOME netinst.
+task), not on the GNOME netinst.
 
 **Cause.** The resolver step writes a drop-in that disables LLMNR in
 systemd-resolved, then `try-restart`s it. An expert install may omit
@@ -352,35 +300,25 @@ does not need it — so the unit does not exist and `try-restart` fails hard
 on `unitExists("systemd-resolved.service")`; when absent it skips both the
 file and the restart. There is nothing to configure without the service.
 
-## The WireGuard overlay dies after `mpd --vm-setup`
+## A managed VM loses the network after `mpd --vm-setup`
 
-**Symptom.** mpd-proxy on the laptop logs `Sending handshake initiation`
-forever and every `*.<NNN>.mpd.test` lookup ends in `SERVFAIL ... i/o
-timeout`. On the VM, `sudo wg show` lists no peer, and `ip route get
-10.163.0.1` goes out `eth0` instead of `wg0`. The rest of the VM is fine;
-SSH and SOCKS still work.
+**Symptom.** After `mpd --vm-setup` the VM reaches nothing — no DNS, no
+apt, no git — and the Mac no longer reaches `*.<NNN>.mpd.test`. SSH to the
+VM still works. `sudo wg show` on the VM shows no `latest handshake`.
 
-**Cause.** The VM's WireGuard key was regenerated. `EnsureWireGuard`
-runs its script as the dev user, and `/etc/wireguard` is a root-only
-`0700` directory, so an unprivileged `[ -f /etc/wireguard/mpd.key ]` is
-false even when the file exists. The step then mints a new key and
-writes a fresh `wg0.conf` with no `[Peer]`, and the restart loads it.
-The peer's public key of the VM no longer matches, so the handshake never
-completes. This is the same 0700 trap as the glob entry above, in a
-different disguise.
+**Cause.** The VM's WireGuard key changed, so the gateway no longer knows
+it. `/etc/wireguard` is a root-only `0700` directory, so an unprivileged
+`[ -f /etc/wireguard/mpd.key ]` is false even when the file exists; a
+check written that way mints a new key on every run. The same 0700 trap as
+the glob entry above.
 
-**Diagnose.** Compare `sudo wg show wg0 public-key` with the VM key the
-host holds. `sudo ls -la --time-style=full-iso /etc/wireguard/` shows
-both files rewritten at the moment of the last `mpd --vm-setup`, and
-`journalctl` around that time shows `tee /etc/wireguard/mpd.key`.
+**Diagnose.** Compare `sudo wg show wg0 public-key` on the VM with the
+VM's line in `container exec mpd-gw gw peer list` on the Mac.
 
-**Fix.** The guards now run as `sudo test -f`, and the unit is only
-restarted when the conf was just written. To recover a VM that already
-lost its peer: re-add it on the VM
-(`sudo wg set wg0 peer <laptop-pubkey> allowed-ips 10.163.0.1/32`,
-`sudo ip route replace 10.163.0.1/32 dev wg0`, `sudo wg-quick save wg0`)
-then run `mpd-virt start <NNN>` on the host: it reads the VM's new
-public key and re-registers the peer in mpd-proxy.
+**Fix.** `EnsureWireGuard` (`go/internal/vm/wg.go`) checks with
+`sudo test -s` and restarts the tunnel only when the conf changed. To
+recover a VM whose key did change, run `mpd-virt start <NNN>` on the Mac:
+it registers the VM's current key with the gateway and restarts the tunnel.
 
 ## Pod members from one image collide on a shared port
 

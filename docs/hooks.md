@@ -104,7 +104,7 @@ unless the developer has seeded a tarball through their mpd-virt overlay
 **put the conditions in the tool, not in the hook** — a hook that fires
 on every setup has to be cheap and silent when there is nothing to do.
 
-A re-adopted or re-imaged VM gets its IDE backend back on the next
+A re-created VM gets its IDE backend back on the next
 `--vm-setup`, without a download.
 
 ### `EventMpdPreStop`

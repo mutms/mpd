@@ -57,8 +57,8 @@ Operational flags include:
 - `--vm-upgrade` — pull and rebuild mpd (plus mudev and the `/srv/extra`
   catalogues), then re-run `--vm-setup`. Refuses over uncommitted changes
   in `/opt/mpd`. See [`usage.md`](usage.md#updating-mpd).
-- `--vm-start` / `--vm-stop` — daily on/off; act on the active host adopted
-  by `--vm-setup`. `--vm-start` restores the autostart projects and
+- `--vm-start` / `--vm-stop` — daily on/off; act on the host `--vm-setup`
+  set up. `--vm-start` restores the autostart projects and
   databases (see "Resource lifecycle model" in `docs/hooks.md`);
   `--vm-stop` fires `EventMpdPreStop` hooks for graceful DB shutdown, then
   powers off.
@@ -104,10 +104,10 @@ container plus the VM-integral systemd units (dnsmasq, the portal);
 Operational preflight is not globally enforced before command dispatch.
 Setup/start/stop paths perform their own environment-specific checks where needed.
 
-### `--vm-setup` adoption contract
+### `--vm-setup` contract
 
-`--vm-setup` is mode-aware and takes no argument. It adopts the existing
-host environment rather than provisioning one:
+`--vm-setup` takes no argument. It works with the existing host
+environment rather than provisioning one:
 
 `mpd --vm-setup` validates the supported distro (Debian Trixie across every
 platform) and proceeds. Identity is derived from the hostname `mpd-<NNN>`
@@ -119,11 +119,6 @@ matrix, configures php.ini and the FPM pools, registers the `php`
 dispatcher, fetches Composer and Node, and installs `mpd-caddy.service`
 — the project frontdoor bound to `10.163.<NNN>.2`. There is no separate
 provisioning flag: setup is the provisioner.
-
-It **refuses** when a runtime container from the old layout still holds
-`.2` on the bridge, and names mpd-virt's `upgrade/03-remove-runtime.sh`.
-Removing it here would be migration logic in the shipped path, which mpd
-deliberately carries none of.
 
 ### Fallback rule
 

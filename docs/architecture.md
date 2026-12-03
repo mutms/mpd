@@ -7,24 +7,24 @@ Purpose: describe how `mpd` is structured, what is currently in scope, and where
 `mpd` is a single Linux binary that runs inside a Debian Trixie VM
 (under rootful Podman). Two user-facing modes share this binary:
 
-- `mpd VM`: VM driven from the host by the separate `mpd-virt`
-  orchestrator (own repo); headless by default, GNOME toggleable
-  on demand. Primary target.
-- `sandbox`: same Debian Trixie VM but with a GNOME desktop, set up
-  in-VM via `setup/mpd-sandbox-setup.sh`. Same `mpd` binary; the host
-  stays untouched. The standalone way to try mpd/mudev — or to let an
-  AI agent do Moodle development with the VM as its safety boundary —
-  before `mpd-virt adopt` converts the box to the managed workflow.
+- **managed VM**: an Apple container run on a Mac by the separate
+  `mpd-virt` (own repo), from its `mpd-vm` image. Headless by default,
+  GNOME toggleable on demand. Primary target.
+- **sandbox**: any Debian Trixie VM with a GNOME desktop, set up in-VM via
+  `setup/mpd-sandbox-setup.sh`; the host stays untouched. The standalone
+  way to try mpd/mudev — or to let an AI agent do Moodle development with
+  the VM as its safety boundary.
 
 Current scope:
 
 - The Go control plane is the same for both modes — setup,
   lifecycle (`--vm-setup/--vm-start/--vm-stop/--vm-restart`, `--vm-status`,
   `mpd list`), project orchestration, extra-service reconciliation.
-- There is no run-time mode distinction: identity is derived from the
-  hostname `mpd-<NNN>` (`net.Current`), and sandbox vs managed differs
-  only in how the CA is provisioned at setup (self-signed in-VM vs pushed
-  by the host-side `mpd-virt`).
+- Identity is derived from the hostname `mpd-<NNN>` (`net.Current`). The
+  modes differ only at setup: a managed VM has `/etc/mpd/gw.json` (written
+  by mpd-virt), which brings up the `wg0` tunnel to mpd-virt's gateway and
+  locks down `eth0`, and a CA pushed by mpd-virt; a sandbox has neither and
+  generates its own CA.
 - Outstanding work is project-type coverage under
   `assets/vm/project_types/` — not control-plane
   functionality.
@@ -95,8 +95,8 @@ the in-depth tool-level explanation in §7 below. Enforced in review;
 
 ### Sister rule: no host-side shell in this repo
 
-Nothing under `setup/` runs on the developer's host. The two scripts
-there — `mpd-sandbox-setup.sh` and `mpd-prepare-adopt.sh` — run *inside*
+Nothing under `setup/` runs on the developer's host. The script
+there — `mpd-sandbox-setup.sh` — runs *inside*
 the VM, so there is no host-side bootstrap to fence: the sandbox script
 enables passwordless sudo on the VM as part of taking it over (the
 hostname gate is the user's deliberate consent), then sudo's individual
@@ -585,7 +585,7 @@ backups transfer between the two — bump both together). The moodle
 **Why the developer's file is scoped to the *developer*, not the VM:** a
 developer routinely runs several VMs that should share one set of values. So
 the authoritative copy lives on the Mac (`~/.mpd-virt/vm.env`) and mpd-virt
-pushes it into every VM on adopt and update. The Mac is the source of truth:
+pushes it into every VM on create, start and update. The Mac is the source of truth:
 an edit inside the VM survives only until the next push. A VM with no
 mpd-virt behind it (a sandbox) simply hand-writes the file it wants; nothing
 is seeded, and `mpd --vm-setup` only ensures `/var/lib/mpd/env/` exists.
@@ -637,17 +637,16 @@ DB container).
 A VM's identity is derived from its **hostname**, `mpd-<NNN>`, by
 `net.Current()` — the id `NNN`, the zone `<NNN>.mpd.test`,
 the container subnet `10.163.<NNN>.0/24`, and every name keyed on it. The
-VM's own LAN IP is read live off the interface (`vm.PrimaryIP()`), not
-recorded. The hostname is the single source of truth: it's what the
-hypervisor-side prep (or cloud-init) sets, what the user sees in their
-prompt, and what a re-imaged VM changes.
+VM's own address is read live off the interface (`vm.PrimaryIP()`), not
+recorded. The hostname is the single source of truth: mpd-virt sets it
+from the container name, a sandbox gets it at install, and it is what the
+user sees in their prompt.
 
-Sandbox vs managed is **not** a run-time distinction — the same code paths
-run in both. They differ only at *setup* in how the CA is provisioned:
-`mpd --vm-setup` generates a self-signed CA in the VM when none was pushed
-(sandbox), or uses the name-constrained per-VM CA that host-side `mpd-virt`
-pushed (managed). A sandbox can be adopted as a managed VM later; the
-adoption re-roots the CA and the projects survive.
+The modes share every code path; they differ only in what setup finds.
+`mpd --vm-setup` uses the name-constrained per-VM CA that mpd-virt pushed
+(managed), or generates a self-signed CA in the VM when none was pushed
+(sandbox); `/etc/mpd/gw.json` decides whether `wg0` comes up (see
+[`networking.md`](networking.md)).
 
 `/var/lib/mpd/conf/` remains the durable-config dir (CA under `caroot/`,
 service certs under `service/`) — it survives state wipes; the rest
@@ -688,12 +687,12 @@ Read/write contract:
 
   There is no separate backup of the dev environment. The home directory
   now lives on the VM, which nothing short of deleting the VM destroys;
-  a hypervisor snapshot is what protects it.
-- **The VM is the exit/entry point.** From the dev's laptop:
+  a VM snapshot is what protects it.
+- **The VM is the exit/entry point.** From the Mac:
   `scp <vm>:/srv/backups/<file> .` pulls a backup off; reverse direction
   stages a restore. No dedicated endpoint and no extra host key — this
   is the same SSH connection the developer already uses to reach the
-  `mpd` CLI, so it works in both modes and needs no overlay or proxy.
+  `mpd` CLI, so it needs no tunnel.
 
 Wipe contract:
 
@@ -705,16 +704,15 @@ Wipe contract:
 
 ## 11) Networking, DNS, and TLS (Summary)
 
-- Laptop ↔ VM transport is two ways: the **mpd-proxy WireGuard overlay**
-  (daily, transparent, several VMs at once — the tunnel carries the whole
-  `10.163.<NNN>.0/24`, so the laptop reaches project URLs, databases and
-  service containers at their own addresses) or a **SOCKS-over-SSH**
-  tunnel (`ssh -N mpd-<NNN>-socks`, sudo-free, one VM — the simple path
-  for a new dev; terminates at sshd and reaches the same subnet from
-  there). Both driven by the host-side `mpd-virt` orchestrator + its
-  `mpd-proxy` helper (separate repos). An in-VM nft firewall seals the
-  subnet from LAN/public ingress — only the bridge and `wg0` may route
-  into it — so the VM exposes only sshd + WireGuard.
+- Mac ↔ VM transport: on a **managed VM** (an mpd-virt Apple container,
+  `/etc/mpd/gw.json` present) `wg0` dials mpd-virt's gateway container at
+  `10.162.2.254:51820` and carries all the VM's traffic; the gateway routes
+  each VM's `10.163.<NNN>.0/24` back into its tunnel, so the Mac reaches
+  project URLs, databases and service containers at their own addresses,
+  several VMs at once. A **sandbox VM** has no tunnel and is used from its
+  own desktop. An in-VM nft firewall lets only the bridge and `wg0` route
+  into the subnet; on a managed VM it also confines `eth0` to ssh from the
+  Mac, mDNS and the tunnel.
 - Addressing is per-VM: `<NNN>` is the VM's id (from its hostname
   `mpd-<NNN>`), used as both the
   third octet of the subnet and the first label of the DNS zone, so
@@ -730,9 +728,8 @@ Wipe contract:
   VM resolves its own names from that file through glibc; dnsmasq runs
   **on the VM** (not in a container), reads the same file, is
   authoritative for `.test`, and is bound to the gateway `.1` for
-  containers and the laptop. The laptop reaches it through the overlay's
-  split-DNS resolver (`/etc/resolver/mpd.test` → mpd-proxy → the right VM)
-  or the SOCKS tunnel's remote DNS. Podman's own DNS is disabled on the
+  containers and the Mac. The Mac reaches it through the gateway, which
+  forwards `<NNN>.mpd.test` to `10.163.<NNN>.1`. Podman's own DNS is disabled on the
   network so nothing else holds port 53 on the gateway, and containers are
   created with `--hosts-file=none` so they never snapshot the VM's file.
 - TLS certs are signed by the local `mpd` CA: per-project certs (served by
@@ -765,7 +762,7 @@ deliberately distinct from the optional extra *services* below):
   Two caddies, not one, because the two jobs have different exposure: the
   apex is mpd's own status page on the gateway, project vhosts are
   untrusted code on an address of their own. Each pins its listener with
-  `bind`, so neither is reachable on the VM's LAN address, and each takes
+  `bind`, so neither is reachable on the VM's own address, and each takes
   its own admin endpoint — the apex keeps caddy's default `localhost:2019`,
   the project frontdoor declares `admin localhost:2020`. Sharing one would
   let a reload load into the wrong instance; see
@@ -776,7 +773,7 @@ deliberately distinct from the optional extra *services* below):
   URL shapes.
 
 Optional extra services (`go/internal/service/` — nothing installed by
-default; reached over the overlay or SOCKS). Each answers directly at
+default; reached through the gateway tunnel). Each answers directly at
 `<name>.svc.<NNN>.mpd.test` on its own static address over plain HTTP (and
 any raw port it opens — SMTP, LDAP). A service that sets `TLS` *also* gets
 a sibling frontdoor name `<name>.caddy.<NNN>.mpd.test` at `.2`, where
@@ -840,18 +837,12 @@ next `mpd start`); `--service-uninstall` removes the container but keeps its
 data volume; `--service-purge` removes the volume too. The sticky autostart
 intent persists in `/var/lib/mpd/state/services.json` (see §5).
 
-### Laptop-side split DNS
+### Mac-side DNS
 
-With the **mpd-proxy** overlay the laptop has a single
-`/etc/resolver/mpd.test` (→ mpd-proxy's forwarder on `127.0.0.1:5354`),
-which fans `*.mpd.test` out to each VM's own dnsmasq through the tunnel —
-written once, untouched as VMs come and go. With the **SOCKS** path there
-is no host resolver entry at all: the dedicated browser does remote DNS
-through the proxy. See [`networking.md`](networking.md).
-
-Proprietary Windows hosts are out of scope: mpd needs a real
-VM and a host-side resolver/route/trust story, and neither WSL nor the
-proprietary Hyper-V is planned.
+The Mac has one `/etc/resolver/mpd.test` pointing at the gateway
+(`10.162.1.254`), whose dnsmasq forwards each `<NNN>.mpd.test` to that VM's
+dnsmasq through the tunnel. mpd-virt prints the commands; see
+[`networking.md`](networking.md).
 
 See detailed docs:
 
@@ -877,8 +868,8 @@ See detailed docs:
   (`dnsmasq.Manager.Reconcile`, service records passed in by the cli
   layer); TLS
 - `assets/` — VM/type/service scripts/config/templates + `vm/home/`
-- `bootstrap/` — VM bring-up steps 00–30 (clone identity reset, passwordless sudo, OS upgrade + packages, clone + build)
-- `setup/` — the two in-VM scripts: sandbox take-over and adoption prep (the host side lives in the `mpd-virt` repo)
+- `bootstrap/` — VM bring-up steps 10–30 (passwordless sudo, ssh hardening, OS upgrade + packages, clone + build); the sandbox script runs 20 + 30, the `mpd-vm` image 20 + `make install`
+- `setup/` — the in-VM sandbox take-over script (the host side lives in the `mpd-virt` repo)
 - `docs/` — behavioral and architecture contracts
 
 ## 13) Contributor Change Map

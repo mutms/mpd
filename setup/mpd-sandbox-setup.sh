@@ -5,9 +5,7 @@
 # mpd built in place, a self-signed CA generated in the VM, the platform
 # brought up, and a demo site one command away. Run it ON THE VM, as
 # your dev user (not root). It needs the hostname set to mpd-<NNN>.
-# One reboot mid-way; re-run to finish. The VM can later be adopted as a
-# managed VM with `mpd-virt adopt`; projects survive.
-# Idempotent — safe to re-run after a partial step or a reboot.
+# Idempotent — safe to re-run after a partial step.
 #
 # WARNING: a sandbox deliberately weakens VM security (passwordless
 # sudo, a self-signed CA in the system trust store, persistent host
@@ -24,7 +22,6 @@ ok()   { printf '    ok: %s\n' "$*"; }
 warn() { printf '    warn: %s\n' "$*"; }
 die()  { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
-# Same hostname gate as mpd-prepare-adopt.sh.
 step "Hostname"
 host="$(hostname -s 2>/dev/null || cut -d. -f1 /etc/hostname | tr -d '[:space:]')"
 case "${host}" in
@@ -73,8 +70,9 @@ else
     ok "passwordless sudo enabled for ${user_name}"
 fi
 
-# Network stack: identical to mpd-prepare-adopt.sh — keep the DHCP
-# address, convert whatever manages the link, converge over one reboot.
+# Whatever manages the link (NetworkManager on a default GNOME install)
+# stays as it is: mpd's DNS keeps its records in /etc/hosts and forwards
+# through /etc/resolv.conf.
 step "IPv6 off + IPv4 forwarding"
 printf 'net.ipv6.conf.all.disable_ipv6 = 1\nnet.ipv6.conf.default.disable_ipv6 = 1\nnet.ipv6.conf.lo.disable_ipv6 = 1\n' \
     | sudo tee /etc/sysctl.d/99-mpd-disable-ipv6.conf >/dev/null
@@ -82,60 +80,13 @@ printf 'net.ipv4.ip_forward = 1\n' | sudo tee /etc/sysctl.d/99-mpd-forwarding.co
 sudo sysctl --system >/dev/null 2>&1 || true
 ok "IPv6 disabled, IPv4 forwarding enabled"
 
-step "systemd-resolved + libnss-resolve"
-need=()
-dpkg -s systemd-resolved >/dev/null 2>&1 || need+=(systemd-resolved)
-dpkg -s libnss-resolve   >/dev/null 2>&1 || need+=(libnss-resolve)
-if [ "${#need[@]}" -gt 0 ]; then
-    sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${need[@]}"
+# Both set the FORWARD policy to DROP, which cuts the project containers off.
+if systemctl is-active --quiet firewalld || command -v dockerd >/dev/null 2>&1; then
+    warn "firewalld or Docker found: either may drop forwarded traffic and cut off mpd's containers (untested setup)"
 fi
-sudo systemctl enable systemd-resolved >/dev/null 2>&1 || true
-ok "systemd-resolved + libnss-resolve installed"
 
-step "Link manager → systemd-networkd (DHCP)"
 iface="$(ip -4 -o route show default | awk '{print $5; exit}')"
 [ -n "${iface}" ] || die "no default IPv4 route — cannot find the primary interface."
-printf '[Match]\nName=%s\n\n[Network]\nDHCP=yes\n' "${iface}" \
-    | sudo tee /etc/systemd/network/05-mpd.network >/dev/null
-sudo systemctl enable systemd-networkd >/dev/null 2>&1
-ok "wrote 05-mpd.network (DHCP on ${iface}), enabled systemd-networkd"
-
-reboot_needed=0
-if systemctl is-active --quiet NetworkManager; then
-    sudo systemctl disable NetworkManager >/dev/null 2>&1 || true
-    reboot_needed=1
-    ok "NetworkManager disabled (purged after reboot)"
-elif systemctl is-active --quiet networking && ! systemctl is-active --quiet systemd-networkd; then
-    sudo sed -i -E "s/^[[:space:]]*(auto|allow-hotplug|iface)[[:space:]]+${iface}([[:space:]].*)?$/# mpd-disabled: &/" \
-        /etc/network/interfaces
-    sudo systemctl disable networking >/dev/null 2>&1 || true
-    reboot_needed=1
-    ok "ifupdown neutralized for ${iface}"
-else
-    ok "link already on systemd-networkd"
-fi
-
-if [ "${reboot_needed}" = 1 ]; then
-    echo
-    echo "================================================================"
-    echo "  Network stack reconfigured. REBOOT, then re-run this script:"
-    echo "      sudo reboot"
-    echo "================================================================"
-    exit 0
-fi
-
-step "Readiness"
-sudo systemctl start systemd-resolved >/dev/null 2>&1 || true
-sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
-systemctl is-active --quiet systemd-resolved || die "systemd-resolved not active — reboot and re-run."
-systemctl is-active --quiet systemd-networkd || die "systemd-networkd not active — reboot and re-run."
-dns_ok=0; for _ in $(seq 1 15); do getent hosts deb.debian.org >/dev/null 2>&1 && { dns_ok=1; break; }; sleep 1; done
-[ "${dns_ok}" = 1 ] || die "DNS not resolving — reboot and re-run."
-if dpkg -s network-manager >/dev/null 2>&1; then
-    sudo DEBIAN_FRONTEND=noninteractive apt-get -y purge network-manager network-manager-gnome >/dev/null 2>&1 || true
-fi
-ok "systemd-resolved + systemd-networkd active, DNS resolves"
 
 # Bootstrap steps 20 (packages) and 30 (clone + build), run locally.
 # Step 15 (SSH keys-only) is deliberately skipped: a sandbox may have no
@@ -147,7 +98,7 @@ export PATH="/opt/mpd/bin:${PATH}"
 ok "mpd built at /opt/mpd/bin/mpd"
 
 # No CA was pushed, so mpd generates its own and installs it in the
-# system trust store; a later `mpd-virt adopt` re-roots to the host CA.
+# system trust store.
 step "mpd --vm-setup (self-signed CA, generated in this VM)"
 mpd --vm-setup
 
@@ -209,11 +160,5 @@ tree from a recipe, then mpd configures and starts it:
     mpd init                           # register the new project
     mpd start                          # configure + start
     mdl-install                        # install Moodle
-    # then browse to  https://moodle50.${nnn}.mpd.test/
-
-Later, adopt this VM as a managed VM from a Mac (re-roots the CA to
-the Mac's, projects survive):
-
-    mpd-virt adopt ${nnn} ${vm_ip}
-================================================================
+    # then browse to  https://moodle50.${nnn}.mpd.test/================================================================
 EOF

@@ -7,30 +7,20 @@ out where they matter.
 
 ## Bootstrap (one-time)
 
-You need a Debian Trixie VM with `mpd` built and reachable over SSH.
-Pick the path that matches your host:
+Two ways to get a Debian Trixie VM with `mpd` built:
 
-- **macOS or Linux host (automated)** — Parallels / UTM / Apple
-  container on macOS, libvirt/KVM on Linux, Proxmox or any cloud/bare
-  Debian VM from either:
+- **Managed VM (Apple-silicon Mac)** —
   [`mpd-virt`](https://github.com/mutms/mpd-virt) (separate repo).
-  `mpd-virt adopt <NNN> <IP>` adopts any reachable Debian Trixie VM:
-  it runs the bootstrap pipeline over SSH, installs `mpd`, and wires host
-  reachability — the **mpd-proxy WireGuard overlay** for daily transparent
-  access, or a **SOCKS-over-SSH** fallback (`ssh -N mpd-<NNN>-socks`) that
-  needs no sudo. `mpd-virt remove` / `uninstall` un-adopt and tear the host side down; VM power
-  (where the backend supports it) via `mpd-virt start|stop` or the
-  hypervisor's GUI.
+  `mpd-virt create <NNN>` runs the VM as an Apple container from its
+  `mpd-vm` image, registers it with the gateway container (`mpd-gw`),
+  pushes the CA and runs `mpd --vm-setup`. Day to day:
+  `mpd-virt start|stop|update|remove|list <NNN>`.
 - **Sandbox (graphical, any hypervisor)** —
   [`setup/mpd-sandbox-setup.sh`](../setup/mpd-sandbox-setup.sh).
-  You install Debian Trixie with the GNOME desktop in your hypervisor
-  of choice (UTM / Parallels / Hyper-V / VirtualBox / virt-manager /
-  VMware), snapshot, and run the script from inside the VM (wget
+  Install Debian Trixie with the GNOME desktop, set the hostname to
+  `mpd-<NNN>`, snapshot, and run the script inside the VM (wget
   one-liner in the top-level README). mpd lives entirely inside the
-  VM; the host gets zero DNS/route/trust changes.
-
-End state of either path: a VM where `mpd` is on `PATH`, your laptop
-SSH key is in `~/.ssh/authorized_keys`.
+  VM; the host gets no DNS/route/trust changes.
 
 ## `mpd --vm-setup`
 
@@ -53,8 +43,7 @@ Idempotent — safe to re-run any time. Walks you through:
 - installing and configuring the apex caddy, which serves the portal at
   `https://<NNN>.mpd.test/` on the gateway `.1`
 - starting `mpd --web`, the portal backend
-- writing the DNS records into `/etc/hosts` (and, on a cloud-init image,
-  telling cloud-init to leave that file alone), bringing up the infra units
+- writing the DNS records into `/etc/hosts`, bringing up the infra units
   (dnsmasq, the portal) and reconciling any enabled extra services (none
   by default — see
   [Extra services](#extra-services-mailpit-adminer))
@@ -70,35 +59,29 @@ Idempotent — safe to re-run any time. Walks you through:
 (VM-side apt installs, the `mpd` build, and `/opt/mpd/bin/` on PATH all
 happen earlier in the `bootstrap/20..30` steps and don't re-run here —
 setup only verifies the packages are present and names
-`bootstrap/20-install-software.sh` when one is missing; the network
-stack and hostname are the platform bootstrap's job. See
-`bootstrap/README.md`.)
+`bootstrap/20-install-software.sh` when one is missing; the hostname is
+set before setup runs. See `bootstrap/README.md`.)
 
-Host-side trust + networking setup lives in the separate `mpd-virt`
-orchestrator (own repo); see its README for the host-side flow.
+On a managed VM (`/etc/mpd/gw.json` present) setup also brings up `wg0`
+to the gateway and routes all of the VM's traffic through it.
 
-## Hooking up your laptop (laptop-driven platforms only)
+## Hooking up your Mac (managed VMs only)
 
-The container subnet is sealed from the LAN — only the laptop's overlay
-or tunnel reaches in. Two host-side paths, both set up by `mpd-virt`:
-the **mpd-proxy WireGuard overlay** (transparent, carries the whole
-per-VM `/24`, every app, several VMs at once — needs sudo once) for
-daily use, or the sudo-free **SOCKS-over-SSH** tunnel
-(`ssh -N mpd-<NNN>-socks` + a dedicated browser) as the simple starting
-point. Either way CA trust makes
-`*.mpd.test` HTTPS work. Concrete network recipes (for the curious or for
-recovery) live in [networking.md](networking.md).
+The container subnet is sealed from the VM's own network; the Mac reaches
+it through mpd-virt's gateway container. `mpd-virt` prints the host
+commands to run once with sudo: a route for `10.163.0.0/16` via the
+gateway, `/etc/resolver/mpd.test` pointing at the gateway's DNS, and
+trusting the root CA in the System Keychain. Then every app on the Mac
+resolves and trusts `*.<NNN>.mpd.test`, for every VM at once. Details in
+[networking.md](networking.md).
 
-The **sandbox platform has no laptop side** — mpd lives entirely
-inside the VM, so there's no host route, no host resolver drop-in, and
-no host CA trust to set up. Open Firefox inside the VM and browse to
+A **sandbox has no host side**: open the browser inside the VM and go to
 `https://<NNN>.mpd.test/`.
 
 ## The VM's desktop, and reaching it from a tablet
 
 An mpd VM boots headless. The desktop is there for the times a browser
-has to run *inside* the VM — checking a project URL without the host-side
-overlay, watching a Behat run (`behat --profile=headed`), or a GUI you
+has to run *inside* the VM — watching a Behat run (`behat --profile=headed`), or a GUI you
 cannot drive over SSH.
 
 Every VM has the desktop installed: provisioning
@@ -114,30 +97,7 @@ gnome-start      # switch to the desktop now, and at every reboot
 gnome-stop       # back to headless, now and at every reboot
 ```
 
-NetworkManager is deliberately left out (mpd runs the VM on
-systemd-networkd), so GNOME's network panel is empty. Nothing else
-notices.
-
-## Nested VMs: testing mpd-virt from inside an mpd VM
-
-```bash
-libvirt-install  # make this VM a libvirt/KVM host: qemu + libvirt,
-                 # the `default` NAT network, /var/lib/mpd-virt, KVM
-                 # nested=1; clones mpd-virt to ~/Developer/mpd-virt
-                 # and `make install`s it (~/.local/bin/mpd-virt), and
-                 # clones mpd-proxy to ~/Developer/mpd-proxy unbuilt.
-                 # Idempotent.
-mpd-virt create 150 --backend=libvirt   # a nested mpd VM at 192.168.122.150
-```
-
-Needs nested virtualisation from the outer hypervisor (Proxmox: CPU type
-`host`; Parallels/UTM: the nested-virtualisation switch) — the script
-checks for VMX/SVM and `/dev/kvm` and refuses without them. Log in again
-after the first run if it added you to the `libvirt` group. The rest of
-the libvirt backend (reaching the nested VM, its files, limits) is in
-mpd-virt's `docs/LIBVIRT.md`.
-
-**From an iPad or another device with no SSH tunnel:**
+**From an iPad or another device without SSH (sandbox VMs):**
 
 ```bash
 rdp-start        # installs xrdp, sets a login password if none, opens tcp/3389
@@ -171,9 +131,8 @@ the App Store) connects to `<vm-ip>:3389` and works well:
   the same desktop. To end one, log out inside GNOME — closing the app
   only detaches.
 
-This is also the only way into an mpd VM from a tablet: iPadOS cannot do
-the SOCKS or CA-trust setup the other paths need. See
-[networking.md](networking.md#a-third-path-dont-reach-in-at-all).
+A managed VM's network interface accepts only SSH from the Mac, so this
+is a sandbox feature.
 
 Two things to know:
 
@@ -181,8 +140,8 @@ Two things to know:
   user, so a session on the VM's console and an RDP session collide.
   `gnome-stop` is the tidy way.
 - **This is the one mpd port held by a password**, not a key. Reach it
-  over a hypervisor's host-only network, or a private network fronted by
-  a bastion or a zero-trust tunnel — and run `rdp-stop` when you are
+  over a host-only network, or a private network fronted by a bastion
+  or a zero-trust tunnel — and run `rdp-stop` when you are
   done. [security.md](security.md) has the full reasoning.
 
 ## First project — Moodle
@@ -328,11 +287,11 @@ Your own environment — a Moodle admin password `mdl-install` reads,
 write it once and the next command sees it. (This is ambient environment,
 not an `mpd.env` layer — for a key a project type already defaults, like
 `MPD_MOODLE_BEHAT`, override it per project in that project's `mpd.env`;
-see [`architecture.md` §8](architecture.md).) On a laptop-driven VM the
+see [`architecture.md` §8](architecture.md).) On a managed VM the
 file you actually edit is `~/.mpd-virt/vm.env` on the Mac, which mpd-virt
 pushes into every VM you run, so a setting made once follows you across
 all of them; the in-VM copy is a mirror and is replaced on the next
-`mpd-virt adopt`/`update`. A sandbox VM has no Mac behind it, so there you
+`mpd-virt create`/`start`/`update`. A sandbox VM has no Mac behind it, so there you
 edit the in-VM file directly.
 The full layered
 configuration model — file paths, sourcing order, reserved keys — is
@@ -361,8 +320,8 @@ sticky autostart intent that `mpd --vm-start` reconciles at boot. A
 `--service-stop` cannot hold down a service a running project requires — the
 next `mpd start` ensures it again, just like a stopped database.
 
-The services and where they answer, reached via the WireGuard overlay or
-the SOCKS tunnel like everything else. Each answers directly at
+The services and where they answer, reached like everything else (from
+the Mac through the gateway, or from the sandbox's own desktop). Each answers directly at
 `<name>.svc.<NNN>` over plain HTTP (and any raw port it opens); a TLS
 service such as zitadel also fronts browser-trusted HTTPS at
 `<name>.caddy.<NNN>` through the project frontdoor:
@@ -388,7 +347,7 @@ alias `mpd-virt` wrote:
 ssh mpd-<NNN>
 ```
 
-It goes straight to the VM's sshd — no jump host, no overlay, no proxy.
+It goes straight to the VM's sshd — no jump host.
 Add `-A` only when you need your SSH agent on the VM, and never while an
 AI agent works there — see [security.md](security.md).
 
@@ -645,9 +604,9 @@ make run                          # start mpd-test-mdl-demo on 6381/6382
 
 `make run` also tells the container its public URLs, so the console's
 install form suggests the `site.` address. The container's ports are
-bound to the VM's bridge address `10.163.<NNN>.1`, not its LAN IP; reach
-the console at `http://10.163.<NNN>.1:6381/` over the overlay or SOCKS
-tunnel. One test container per VM — `make run` replaces the previous one.
+bound to the VM's bridge address `10.163.<NNN>.1`, not its own IP; reach
+the console at `http://10.163.<NNN>.1:6381/` (from the Mac through the
+gateway, or from the sandbox desktop). One test container per VM — `make run` replaces the previous one.
 
 For trying mdl-demo's macOS launcher (or any other script written for
 Apple `container`) on the VM, `/opt/mpd/assets/vm/bin/container` is a podman-backed
@@ -1048,10 +1007,9 @@ mpd start <project>              # per project still missing. Recreates the
 # Manual in-VM reset (no --uninstall verb on mpd):
 rm -rf /var/lib/mpd                    # blow away state + identity in the VM
 
-# Delete the VM itself: hypervisor's VM-delete operation (or, for sandbox,
-# revert to your pre-take-over snapshot), then re-bootstrap. On the
-# host: `mpd-virt remove` / `mpd-virt uninstall` (separate orchestrator
-# binary, own repo) handle the host side cleanly.
+# Delete the VM itself: on a Mac, `mpd-virt remove --full <NNN>` and
+# `mpd-virt create <NNN>` again; a sandbox reverts to its pre-setup
+# snapshot, then re-runs the setup script.
 ```
 
 ## Reference

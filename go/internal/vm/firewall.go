@@ -34,9 +34,37 @@ func FirewallLoaded(ctx context.Context) bool {
 	return err == nil && !res.Failed()
 }
 
+// managedEth0Chains confine a managed VM's own network link (eth0, on
+// mpd-virt's mpdnet) to the Mac's ssh and mDNS and the WireGuard tunnel to
+// the gateway; everything else leaves through wg0.
+const managedEth0Chains = `
+	chain input {
+		type filter hook input priority 0; policy accept;
+		iifname != "eth0" accept
+		ct state established,related accept
+		meta l4proto icmp accept
+		ip saddr 10.162.2.1 tcp dport 22 accept
+		udp dport 5353 accept
+		drop
+	}
+	chain output {
+		type filter hook output priority 0; policy accept;
+		oifname != "eth0" accept
+		ct state established,related accept
+		meta l4proto icmp accept
+		ip daddr 10.162.2.254 udp dport 51820 accept
+		ip daddr 224.0.0.251 udp dport 5353 accept
+		drop
+	}`
+
 // firewallRuleBody renders the nft program. The add/delete/add preamble
-// resets only this table, never netavark's.
-func firewallRuleBody(subnet string) string {
+// resets only this table, never netavark's. A managed VM also gets the eth0
+// chains.
+func firewallRuleBody(subnet string, managed bool) string {
+	extra := ""
+	if managed {
+		extra = managedEth0Chains
+	}
 	return fmt.Sprintf(`#!%[4]s -f
 # Managed by mpd vm-setup. Seals the container subnet %[2]s from the LAN/public
 # side of the VM; the WireGuard overlay (wg0) legitimately carries the whole
@@ -60,9 +88,9 @@ table inet %[1]s {
 		type filter hook forward priority -10; policy accept;
 		ct state established,related accept
 		iifname != { "%[3]s", "wg0", "podman*" } ct state new drop
-	}
+	}%[5]s
 }
-`, firewallTable, subnet, BridgeName, nftBin)
+`, firewallTable, subnet, BridgeName, nftBin, extra)
 }
 
 func firewallUnitBody() string {
@@ -87,7 +115,11 @@ WantedBy=multi-user.target
 func EnsureFirewall(ctx context.Context, out io.Writer, subnet string) error {
 	ui.Step(out, "Container-subnet firewall (nftables — seal %s from the LAN; wg0 allowed)", subnet)
 
-	if _, err := WriteRootOwnedFile(ctx, firewallRulePath, firewallRuleBody(subnet)); err != nil {
+	_, managed, err := ReadGWConfig()
+	if err != nil {
+		return err
+	}
+	if _, err := WriteRootOwnedFile(ctx, firewallRulePath, firewallRuleBody(subnet, managed)); err != nil {
 		return err
 	}
 	changed, err := WriteRootOwnedFile(ctx, firewallUnitPath, firewallUnitBody())

@@ -16,8 +16,7 @@ assistant at this repo and ask.
 | Repo                                            | Runs                    | Does                                                                     |
 |-------------------------------------------------|-------------------------|--------------------------------------------------------------------------|
 | **mpd** (this repo)                             | inside the VM           | the dev stack, projects, DNS, TLS — the control plane                    |
-| [mpd-virt](https://github.com/mutms/mpd-virt)   | on the host             | creates/adopts VMs, host reachability + CA trust                         |
-| [mpd-proxy](https://github.com/mutms/mpd-proxy) | on the host, as root    | optional: transparent `*.mpd.test` for every app via a WireGuard overlay |
+| [mpd-virt](https://github.com/mutms/mpd-virt)   | on a Mac                | runs mpd VMs as Apple containers behind its gateway container; the CA    |
 | [mudev](https://github.com/mutms/mudev)         | on the VM               | assembles Moodle trees from recipes; the plugin/recipe catalogues        |
 | [mdl-demo](https://github.com/mutms/mdl-demo)   | any container host      | throwaway all-in-one Moodle demos — pick a version in its web UI         |
 
@@ -26,7 +25,7 @@ assistant at this repo and ask.
 A local VM with a GNOME desktop for trying mpd and
 [mudev](https://github.com/mutms/mudev): one script, no host configuration.
 Everything an AI agent touches stays inside the VM, and a snapshot rolls it
-back. You can adopt it as a managed VM later, projects intact.
+back.
 
 Install **Debian Trixie (13) with GNOME** in any hypervisor (8 GB RAM,
 4 CPUs, 100 GB disk). Set the hostname to **`mpd-<NNN>`** — a 3-digit id
@@ -36,7 +35,7 @@ in 100..254, e.g. `mpd-137`. Snapshot, then run inside the VM:
 bash <(wget -qO- https://raw.githubusercontent.com/mutms/mpd/main/setup/mpd-sandbox-setup.sh)
 ```
 
-It reboots once. Then, for your first Moodle:
+Then, for your first Moodle:
 
 ```bash
 mudev clone moodle/release/4.5.12 /srv/projects/m45 && cd $_   # assemble the tree from a recipe
@@ -47,13 +46,11 @@ mdl-install                             # install Moodle
 
 ## Daily driver: mpd VM
 
-Same VM, headless: your own browser opens `*.mpd.test`, your IDE connects
-over SSH (`ssh mpd-<NNN>` lands where the work is).
-[mpd-virt](https://github.com/mutms/mpd-virt) creates or adopts the VM from
-a macOS or Linux host — UTM, Parallels, Apple container, libvirt/KVM,
-Proxmox, or any Debian VM it can reach. To adopt a sandbox, run
-[setup/mpd-prepare-adopt.sh](setup/mpd-prepare-adopt.sh) inside it, then
-`mpd-virt adopt <NNN> --backend=<backend>`.
+The same mpd, headless, on an Apple-silicon Mac:
+[mpd-virt](https://github.com/mutms/mpd-virt) runs each VM as an Apple
+container behind a gateway container. Your own browser opens
+`*.mpd.test`, your IDE connects over SSH (`ssh mpd-<NNN>` lands where the
+work is).
 
 ## Documentation
 

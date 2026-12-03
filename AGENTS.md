@@ -16,32 +16,27 @@ the user sits and where `mpd` runs:
   agent can act freely inside the VM, the blast radius ends at the
   hypervisor, and a snapshot rolls anything back. User installs Debian
   Trixie desktop in any hypervisor (hostname `mpd-<NNN>`), snapshots, runs
-  `setup/mpd-sandbox-setup.sh` inside the VM. A sandbox is a try-out, not
-  a dead end: `mpd-virt adopt` later converts it into a managed mpd VM
-  for the daily workflow, projects intact.
-- **mpd VM** — automated Debian Trixie VM driven from the host by
-  `mpd-virt` (Parallels / UTM / Apple container on macOS, libvirt/KVM on
-  Linux, and Proxmox or any reachable Debian VM from either). Defaults
-  to headless; GNOME is installed
-  and toggleable on demand via `gnome-start` / `gnome-stop` (persistent
-  across reboots). User stays
-  on their host: host browser visits `*.<NNN>.mpd.test` directly via
-  the mpd-proxy WireGuard overlay or a SOCKS-over-SSH tunnel + CA
-  trust; host terminal SSHes into the VM to use the `mpd` CLI, and the
-  IDE works over remote SSH (PhpStorm Gateway, VS Code Remote-SSH —
-  `ssh mpd-<NNN>` lands where the work is).
+  `setup/mpd-sandbox-setup.sh` inside the VM.
+- **Managed mpd VM** — an Apple container on an Apple-silicon Mac, run by
+  `mpd-virt` from its `mpd-vm` image (bootstrap 20 + mpd built in).
+  Headless; GNOME is installed and toggleable via `gnome-start` /
+  `gnome-stop`. All of the VM's traffic goes over `wg0` to mpd-virt's
+  gateway container (`mpd-gw`); the Mac reaches `*.<NNN>.mpd.test`
+  through the gateway (a route plus split DNS) with the CA trusted, the
+  terminal SSHes in to use the `mpd` CLI, and the IDE works over remote
+  SSH (PhpStorm Gateway, VS Code Remote-SSH — `ssh mpd-<NNN>` lands where
+  the work is).
 
 `mpd` itself is a single Linux binary that runs **inside the VM**. The
-host-side orchestrator (`mpd-virt`, macOS and Linux hosts) lives in a
-separate repository. Proprietary Windows hosts are not supported and
-not planned.
+host-side orchestrator (`mpd-virt`, macOS only) lives in a separate
+repository.
 
-**Implementation note:** a sandbox and a managed VM are the *same* thing
-at runtime — same code paths, same hostname-derived identity (mpd-<NNN>,
-via `net.Current`). They differ only in *setup*: a sandbox generates its
-own self-signed CA in the VM, a managed VM gets a CA pushed by the
-host-side `mpd-virt`. A sandbox can be adopted as a managed VM later with
-no change at run time.
+**Implementation note:** a sandbox and a managed VM run the *same* code
+paths with the same hostname-derived identity (mpd-<NNN>, via
+`net.Current`). They differ in setup: a sandbox generates its own
+self-signed CA in the VM; a managed VM gets its CA pushed by `mpd-virt`,
+which also writes `/etc/mpd/gw.json` — the file whose presence makes
+`mpd --vm-setup` bring up `wg0` to the gateway and lock `eth0` down.
 
 `README.md` is deliberately terse; this file carries the depth. Keep the
 long-form background here, not in README.
@@ -111,8 +106,8 @@ but GNOME is installed and toggleable — `gnome-start` brings the desktop up
 headless. Useful for an occasional in-VM Firefox session or GUI debugging. Provisioning
 installs a minimal one on every VM — GNOME Shell, GDM, Chromium, nothing
 else. `rdp-start` / `rdp-stop` then
-open and close an RDP port onto that desktop, for devices that can hold
-neither an SSH tunnel nor the WireGuard overlay (a tablet). RDP is the one
+open and close an RDP port onto that desktop, for a device without an
+SSH client (a tablet). RDP is the one
 mpd port authenticated by a password rather than a key; see
 `docs/security.md`.
 
@@ -128,10 +123,8 @@ time, seconds on re-runs; VM resume from suspend, seconds.
 VM tools under `assets/vm/bin/`: `claude-install`,
 `gnome-start`/`gnome-stop`, `rdp-start`/`rdp-stop`, `vscode-install`,
 `goland-archive-app`/`goland-install-app` — seed a Toolbox GoLand into new
-VMs as a tarball instead of re-downloading it, `libvirt-install` — make
-this VM a libvirt/KVM host for mpd-virt's libvirt backend), `bootstrap/`
-(VM bring-up steps), `setup/` (the in-VM sandbox and adoption-prep
-scripts), `docs/`.
+VMs as a tarball instead of re-downloading it), `bootstrap/`
+(VM bring-up steps), `setup/` (the in-VM sandbox script), `docs/`.
 Operational state lives at `/var/lib/mpd/` (see Fixed in-VM paths below).
 
 ## Fixed in-VM paths
@@ -175,7 +168,7 @@ The binary is Go, built from `go/` into `bin/mpd` by `make install`:
 - `go/internal/cli/` — command implementations, listing and status
   rendering, setup orchestration, completion candidates
 - `go/internal/vm/` — VM-host operations (fixed paths, identity,
-  CA trust stores, the resolver unit, the cloud-init drop-in, motd,
+  CA trust stores, the resolver unit, the gateway tunnel (`wg0`), motd,
   shutdown unit) plus the infra descriptors (`InfraServices`: dnsmasq +
   portal, systemd units on the VM)
 - `go/internal/project/` — project scaffolding, env mutation, certs, rescan
@@ -211,7 +204,7 @@ VM/project-type behavior + service container assets live under `assets/`:
   part of the dev user's shell — PATH, the developer's `vm.env`, and the
   prompt — sourced by one managed line bootstrap injects near the top of
   `~/.bashrc`; read live from `/opt/mpd`, so mpd never re-edits the user's
-  file after adoption), and `motd` (→ `/etc/motd`). A `home/` subtree, if
+  file after setup), and `motd` (→ `/etc/motd`). A `home/` subtree, if
   present, is applied to the dev user's home by `mpd --vm-setup` (EnsureHome):
   `home/default/` is seeded (copied only when absent — the dev's to edit
   after), `home/forced/` is overwritten from the Mac every run (mpd's, kept in
@@ -249,9 +242,9 @@ across docs.
 - `docs/usage.md` — day-to-day workflow (bootstrap → first project → SSH in)
 - `docs/moodle-agents.md` — guide for AI agents doing Moodle project and plugin work in the VM: which tool for which task, traps (`mpd reset`, restores, test sites), upgrade testing, git rules. Links to `usage.md` for detail; not for work on mpd itself
 - `docs/debugging.md` — symptom catalogue: real IDE and stack failures, the diagnostic that confirms each, and the fix
-- `docs/networking.md` — networking model (WireGuard overlay / SOCKS via mpd-virt + mpd-proxy)
+- `docs/networking.md` — networking model (managed VM behind the gateway, sandbox)
 - `docs/security.md` — security model
-- Host-side automation (macOS: Parallels / UTM / Apple container; Linux: libvirt/KVM; either: Proxmox, generic) lives in the sibling `mpd-virt` repo: <https://github.com/mutms/mpd-virt>
+- Host-side automation (Apple containers on macOS) lives in the sibling `mpd-virt` repo: <https://github.com/mutms/mpd-virt>
 - `setup/mpd-sandbox-setup.sh` — graphical "live in the VM" Debian sandbox (wgettable single script)
 
 ## Mandatory architecture rule
@@ -652,8 +645,8 @@ found." Internal sudo on specific operations is the right shape.
   renaming files.
 
 **Throw-away-VM smoke checks** (rerun freely — all idempotent):
-- fresh VM via `setup/mpd-sandbox-setup.sh` (or `mpd-virt adopt`
-  from a Mac)
+- fresh VM via `setup/mpd-sandbox-setup.sh` (or `mpd-virt create`
+  on a Mac)
 - `mpd --vm-setup`, `mpd --vm-start`, `mpd --vm-status`
 - optional: `mpd init/start/stop <project>` end-to-end including HTTPS hit
 - `mpd --vm-stop`

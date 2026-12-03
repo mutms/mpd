@@ -14,14 +14,14 @@ In rough order of when you'll want them:
 - The bootstrap doc for your chosen mode:
   - [`../setup/mpd-sandbox-setup.sh`](../setup/mpd-sandbox-setup.sh) — Sandbox VM (any
     hypervisor; run via the wget one-liner in the top-level README)
-  - [`mpd-virt`](https://github.com/mutms/mpd-virt) (separate repo) — mpd VM from a macOS host (Parallels / UTM / Apple container) or a Linux host (libvirt/KVM), plus Proxmox and any reachable Debian VM
+  - [`mpd-virt`](https://github.com/mutms/mpd-virt) (separate repo) — managed mpd VMs as Apple containers on a Mac
 - [`usage.md`](usage.md) — universal day-to-day handbook. Project
   lifecycle, extra services, SSH into the VM, tools list, git auth
   via agent forwarding, backups. Applies to both modes once setup
   has completed.
 - [`networking.md`](networking.md) — host ↔ VM ↔ container reachability
-  model: the WireGuard overlay (mpd-proxy) or the SOCKS-over-SSH fallback,
-  split DNS, the container-subnet firewall, ProxyJump SSH config. Read when
+  model: the managed VM's tunnel to the gateway, DNS, the container-subnet
+  firewall, SSH config. Read when
   reachability isn't working or you're curious about the path packets take.
 - [`security.md`](security.md) — trust boundaries, threat model,
   what mpd is and isn't designed to protect. Read when you're

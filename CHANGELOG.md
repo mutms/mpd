@@ -6,3 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
+
+### Changed
+
+- Two modes only: managed VMs that mpd-virt runs as Apple containers, with
+  all traffic over WireGuard through its gateway container
+  (`/etc/mpd/gw.json`), and the sandbox (`setup/mpd-sandbox-setup.sh`) in
+  any Debian Trixie VM.
+- The sandbox setup no longer converts the network stack or reboots.
+
+### Removed
+
+- `bootstrap/00-reset-vm-clone.sh` and `setup/mpd-prepare-adopt.sh`
+  (VM adoption is gone from mpd-virt), and mpd-proxy support.
+
+## v0.1
+
+- First preview release; the last with adopted VMs on other hypervisors
+  and mpd-proxy.
