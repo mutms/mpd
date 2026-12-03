@@ -111,7 +111,7 @@ mpd-gw (mpd-virt's gateway container) — the VM's only way out: WireGuard
   │  endpoint on mpdnet, NAT to the internet, DNS for mpd.test
   │
 VM (Debian Trixie, mpd-<NNN>)
-  │  eth0 (mpdnet): accepts SSH from the Mac and mDNS only; sends only
+  │  link (mpdnet): accepts SSH from the Mac and mDNS only; sends only
   │                 WireGuard to mpd-gw and mDNS
   │  wg0 → mpd-gw: all of the VM's own traffic, and the Mac's into the subnet
   │
@@ -149,7 +149,7 @@ its destination, so podman's default network and any published port are
 covered without naming them. Container→internet (masquerade) is not
 affected. The Mac reaches the subnet through mpd-gw and `wg0`.
 
-On a managed VM the same firewall confines `eth0`:
+On a managed VM the same firewall confines the VM's link to mpdnet:
 
 - **in:** `tcp/22` from the Mac's mpdnet address (`10.162.2.1`) only —
   pubkey-only, root login disabled — and `udp/5353` (mDNS: avahi answers
@@ -169,7 +169,7 @@ user's **password** (xrdp authenticates through PAM), not a key.
 `rdp-start` turns SSH password authentication off (once a key is
 installed), so the password works for RDP only. Expose it on a host-only
 network, or on a private network behind a bastion or a zero-trust
-tunnel. Not on the open internet. A managed VM's `eth0` does not accept
+tunnel. Not on the open internet. A managed VM's link does not accept
 it. See "Intentional compromises".
 
 **Who is trusted**: the developer. They have full access to everything:
@@ -418,7 +418,7 @@ it: `ls -d /tmp/ssh-* /tmp/saf*`.
 ### RDP (opt-in, off by default)
 
 `rdp-start` opens `tcp/3389` onto the VM's GNOME desktop for a device
-without SSH, such as a tablet (sandbox VMs; a managed VM's `eth0` does
+without SSH, such as a tablet (sandbox VMs; a managed VM's link does
 not accept it). xrdp
 authenticates through PAM, so this endpoint is protected by the dev
 user's Unix **password**. It is the only password-authenticated endpoint

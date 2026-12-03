@@ -27,7 +27,7 @@ mpd-gw  (mpd-virt's gateway container)
   │  wg0 10.162.0.1       dnsmasq; NNN.mpd.test → 10.163.NNN.1
   │
 VM mpd-<NNN>  (managed)
-  │  eth0 on mpdnet 10.162.2.0/24: ssh from the Mac (.1), mDNS, WireGuard to .254
+  │  link on mpdnet 10.162.2.0/24: ssh from the Mac (.1), mDNS, WireGuard to .254
   │  wg0 10.162.0.<NNN>: every other packet, both ways
   │
   │  Static bridge mpdbr0
@@ -96,9 +96,11 @@ own (`inet mpd_firewall`, so netavark never flushes it):
 - **forward** drops NEW connections arriving on anything but a container
   bridge (`mpdbr0`, `podman*`) or `wg0`, whatever the destination: podman's
   default `10.88.0.0/16`, any network a script creates, any published port.
-- **managed VMs only**, input and output on `eth0`: in, only ssh from the
-  Mac (`10.162.2.1`), mDNS and ICMP; out, only WireGuard to `10.162.2.254`,
-  mDNS and ICMP. Everything else goes through `wg0`.
+- **managed VMs only**, input and output on the VM's link to mpdnet — any
+  interface but `lo`, `wg0` and the bridges, since its name is the
+  runtime's: in, only ssh from the Mac (`10.162.2.1`), mDNS and ICMP; out,
+  only WireGuard to `10.162.2.254`, mDNS and ICMP. Everything else goes
+  through `wg0`.
 
 Established traffic and the container→internet masquerade are untouched.
 IPv6 forwarding is pinned off (`/etc/sysctl.d/99-mpd-forwarding.conf`): the

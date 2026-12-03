@@ -61,7 +61,7 @@ func ReadGWConfig() (cfg GWConfig, ok bool, err error) {
 // wgConfBody renders wg0.conf, with the private key left as %s for the
 // script that reads it from the root-only key file. AllowedIPs 0.0.0.0/0
 // makes wg-quick route everything into the tunnel while the VM's own
-// subnets (eth0's, the bridge) stay direct, so ssh from the Mac and the
+// subnets (its link's, the bridge) stay direct, so ssh from the Mac and the
 // containers keep working. PostUp points the resolver at the gateway: the
 // runtime's own resolver does not serve the internal network.
 func wgConfBody(octet int, gw GWConfig) string {

@@ -34,13 +34,15 @@ func FirewallLoaded(ctx context.Context) bool {
 	return err == nil && !res.Failed()
 }
 
-// managedEth0Chains confine a managed VM's own network link (eth0, on
-// mpd-virt's mpdnet) to the Mac's ssh and mDNS and the WireGuard tunnel to
-// the gateway; everything else leaves through wg0.
-const managedEth0Chains = `
+// managedLinkChains confine a managed VM's own network link (on mpd-virt's
+// mpdnet) to the Mac's ssh and mDNS and the WireGuard tunnel to the gateway;
+// everything else leaves through wg0. The link is matched as "not lo, wg0 or
+// a bridge" because its name is the runtime's choice (eth0 under podman,
+// enp0s1 on Apple's). %[1]s is the bridge.
+const managedLinkChains = `
 	chain input {
 		type filter hook input priority 0; policy accept;
-		iifname != "eth0" accept
+		iifname { "lo", "wg0", "%[1]s", "podman*" } accept
 		ct state established,related accept
 		meta l4proto icmp accept
 		ip saddr 10.162.2.1 tcp dport 22 accept
@@ -49,21 +51,21 @@ const managedEth0Chains = `
 	}
 	chain output {
 		type filter hook output priority 0; policy accept;
-		oifname != "eth0" accept
+		oifname { "lo", "wg0", "%[1]s", "podman*" } accept
 		ct state established,related accept
 		meta l4proto icmp accept
 		ip daddr 10.162.2.254 udp dport 51820 accept
-		ip daddr 224.0.0.251 udp dport 5353 accept
+		udp sport 5353 accept
 		drop
 	}`
 
 // firewallRuleBody renders the nft program. The add/delete/add preamble
-// resets only this table, never netavark's. A managed VM also gets the eth0
-// chains.
+// resets only this table, never netavark's. A managed VM also gets the
+// link chains.
 func firewallRuleBody(subnet string, managed bool) string {
 	extra := ""
 	if managed {
-		extra = managedEth0Chains
+		extra = fmt.Sprintf(managedLinkChains, BridgeName)
 	}
 	return fmt.Sprintf(`#!%[4]s -f
 # Managed by mpd vm-setup. Seals the container subnet %[2]s from the LAN/public
