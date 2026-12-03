@@ -2,7 +2,6 @@ package dnsmasq
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 
@@ -138,23 +137,6 @@ func TestRenderSkipsEmptyRecords(t *testing.T) {
 	}
 }
 
-// The LAN file is copied through with names outside mpd.test dropped.
-func TestLANRecordsKeepOnlyMpdNames(t *testing.T) {
-	path := t.TempDir() + "/lan-hosts"
-	if err := os.WriteFile(path,
-		[]byte("# comment\n10.1.10.100 forge.mpd.test forge.example.com\n10.1.10.1 router.example.com\n\nbroken\n"),
-		0o644); err != nil {
-		t.Fatal(err)
-	}
-	got := lanRecords(path)
-	if len(got) != 1 || got[0].IP != "10.1.10.100" || strings.Join(got[0].Names, " ") != "forge.mpd.test" {
-		t.Errorf("lanRecords = %+v", got)
-	}
-	if lanRecords(path+".missing") != nil {
-		t.Error("a missing LAN file should publish nothing")
-	}
-}
-
 // podman fixture: two database containers, one stopped, and one pinned
 // to another VM's subnet.
 const dbPs = `[
@@ -187,9 +169,7 @@ func testManager(t *testing.T) Manager {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	m := New(n, p, s)
-	m.lanPath = t.TempDir() + "/no-lan-hosts"
-	return m
+	return New(n, p, s)
 }
 
 // The fixed records come first: apex, then the VM's own address only

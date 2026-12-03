@@ -11,22 +11,13 @@ step() { printf '\n==> %s\n' "$*"; }
 ok()   { printf '    ok: %s\n' "$*"; }
 die()  { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
-# The -<suffix> forms let several pre-adoption templates and sandboxes
-# coexist (mpd-template-trixie, mpd-sandbox-utm).
 step "Hostname gate"
 CURRENT_HOSTNAME="$(hostname -s 2>/dev/null || cut -d. -f1 /etc/hostname | tr -d '[:space:]')"
 case "${CURRENT_HOSTNAME}" in
-    mpd-template|mpd-sandbox)             ;;
-    mpd-template-?*|mpd-sandbox-?*)       ;;
     mpd-[0-9][0-9][0-9])                  ;;
     *)
-        die "Refusing to run: hostname is '${CURRENT_HOSTNAME}', must be one of:
-    mpd-template          mpd-template-<suffix>   (pre-adoption template VMs)
-    mpd-sandbox           mpd-sandbox-<suffix>    (pre-adoption sandbox VMs)
-    mpd-NNN  (3-digit)                            (post-adoption, managed)
-Set it first, e.g.:
-    sudo hostnamectl set-hostname mpd-sandbox-trixie
-    sudo hostnamectl set-hostname mpd-template-parallels
+        die "Refusing to run: hostname is '${CURRENT_HOSTNAME}', must be mpd-<NNN> (3-digit), e.g.:
+    sudo hostnamectl set-hostname mpd-137
 Then log out + back in and re-run."
         ;;
 esac

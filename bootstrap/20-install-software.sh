@@ -118,8 +118,9 @@ AGENT_PKGS=(
     rsync screen socat strace time tmux unzip whois zip
 )
 
-# avahi-daemon advertises <hostname>.local over mDNS
-# which is used as fallback for "mpd-virt adopt" IP lookup
+# avahi-daemon advertises <hostname>.local over mDNS, which is how
+# `ssh mpd-<NNN>` finds the VM; qemu-guest-agent shows a sandbox VM's
+# address in hypervisors that ask.
 GUEST_PKGS=(
     avahi-daemon qemu-guest-agent
 )
@@ -177,7 +178,7 @@ else
 fi
 
 # Enable always (symlinks only, works in an OCI build); start only when
-# systemd is PID 1. Not fatal: without mDNS, adoption takes an explicit IP.
+# systemd is PID 1. Not fatal: without mDNS, reach the VM by its address.
 step "Guest integration services"
 systemd_running=0
 [ -d /run/systemd/system ] && systemd_running=1

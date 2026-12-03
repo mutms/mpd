@@ -93,9 +93,6 @@ func Setup(ctx context.Context, out io.Writer) error {
 	if err := setupHostTrust(ctx, out, n); err != nil {
 		return err
 	}
-	if err := refuseLegacyRuntime(ctx, out, p, n); err != nil {
-		return err
-	}
 
 	if err := setupNetworkAndVolume(ctx, out, p, n); err != nil {
 		return err
@@ -561,24 +558,6 @@ func reconcileCaches(ctx context.Context, out io.Writer, p *podman.Client, s sta
 		}
 	}
 	return nil
-}
-
-// refuseLegacyRuntime stops setup when a runtime container from before
-// this layout still holds the project address on the bridge. Two owners
-// of one address on one segment is an ARP conflict, so the container has
-// to go first. Refusing rather than removing keeps migration logic out
-// of the shipped path; mpd-virt's upgrade script does the removal.
-func refuseLegacyRuntime(ctx context.Context, out io.Writer, p *podman.Client, n net.Net) error {
-	var found []string
-	for _, item := range p.Ps(ctx, "label=mpd.runtime") {
-		found = append(found, item.Name())
-	}
-	if len(found) == 0 {
-		return nil
-	}
-	ui.Warn(out, "legacy runtime container(s): %s", strings.Join(found, ", "))
-	return fmt.Errorf("A runtime container still holds %s. Run mpd-virt's upgrade/03-remove-runtime.sh %s, then retry.",
-		n.IP(net.HostProjects), n.VMID())
 }
 
 // configureStack runs the dev-stack converge: PHP config, the php

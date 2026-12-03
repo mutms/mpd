@@ -59,8 +59,8 @@ Make one in a VM that has PhpStorm:
     phpstorm-archive-app
 
 then copy it on your workstation to
-~/.mpd-virt/installers/<arch>/phpstorm.tgz. mpd-virt pushes the matching
-VM, and every VM reads it from there.
+~/.mpd-virt/installers/$(dpkg --print-architecture)/phpstorm.tgz. mpd-virt
+pushes it on create and update.
 EOF
     exit 0
 fi

@@ -176,8 +176,7 @@ Every name mpd publishes is a line in one managed block in the VM's
 ```
 
 The block is recomputed from state — `projects.json`, `services.json`,
-the database containers' pinned addresses, and
-`/var/lib/mpd/conf/lan-hosts` if present — on every change
+and the database containers' pinned addresses — on every change
 (`mpd init/start/reset/delete`, database and service verbs, `--vm-start`,
 `--vm-setup`) and rewritten only when it differs. Nothing outside the fences is mpd's; the distro's lines and
 anything you add by hand stay as they are.

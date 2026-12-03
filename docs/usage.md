@@ -940,9 +940,9 @@ goland-install-app               # unpack that tarball on a new VM instead of do
 
 `goland-archive-app` / `goland-install-app` are the fast path for the
 in-VM IDE. Archive once on a VM that has GoLand, copy the tarball to
-`~/.mpd-virt/installers/<arch>/` on your workstation — the archive tool
-prints the exact `scp`, with your VM's architecture already filled in —
-and mpd-virt pushes it to VMs of that architecture only, landing at
+`~/.mpd-virt/installers/arm64/` on your workstation — the archive tool
+prints the exact `scp` — and mpd-virt pushes it on create and update,
+landing at
 `/opt/mpd/assets/installers/goland.tgz`. `goland-install-app` unpacks it
 in seconds. The archive is read where it lands; it is never copied into a
 home. Both no-op when there is nothing to do.

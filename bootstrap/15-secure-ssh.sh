@@ -17,10 +17,8 @@ DROPIN="/etc/ssh/sshd_config.d/10-mpd.conf"
 step "Hostname gate"
 CURRENT_HOSTNAME="$(hostname -s 2>/dev/null || cut -d. -f1 /etc/hostname | tr -d '[:space:]')"
 case "${CURRENT_HOSTNAME}" in
-    mpd-template|mpd-sandbox)             ;;
-    mpd-template-?*|mpd-sandbox-?*)       ;;
     mpd-[0-9][0-9][0-9])                  ;;
-    *) die "Refusing to run: hostname is '${CURRENT_HOSTNAME}', not an mpd VM name (mpd-NNN, mpd-template[-x], mpd-sandbox[-x])." ;;
+    *) die "Refusing to run: hostname is '${CURRENT_HOSTNAME}', not an mpd VM name (mpd-<NNN>)." ;;
 esac
 ok "hostname '${CURRENT_HOSTNAME}' accepted"
 

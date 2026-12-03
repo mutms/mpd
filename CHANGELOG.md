@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `bootstrap/00-reset-vm-clone.sh` and `setup/mpd-prepare-adopt.sh`
   (VM adoption is gone from mpd-virt), and mpd-proxy support.
+- `libvirt-install`, the `lan-hosts` DNS records, the legacy runtime
+  container check, and the `mpd-template`/`mpd-sandbox` hostnames in
+  bootstrap: every VM is `mpd-<NNN>`.
 
 ## v0.1
 

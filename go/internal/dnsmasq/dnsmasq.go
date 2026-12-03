@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/mutms/mpd/go/internal/net"
 	"github.com/mutms/mpd/go/internal/podman"
@@ -27,14 +26,12 @@ type Manager struct {
 	n net.Net
 	p *podman.Client
 	s state.Store
-	// lanPath is the hosts(5) file of LAN machines; a field for tests.
-	lanPath string
 }
 
 // New returns a Manager reading projects and services from s and database
 // containers from p.
 func New(n net.Net, p *podman.Client, s state.Store) Manager {
-	return Manager{n: n, p: p, s: s, lanPath: vm.LanHostsPath}
+	return Manager{n: n, p: p, s: s}
 }
 
 // Records composes the full record set, in a fixed order and sorted
@@ -54,7 +51,6 @@ func (m Manager) Records(ctx context.Context, services []Record, vmIP string) []
 	records = append(records, sorted(services)...)
 	records = append(records, sorted(m.projectRecords())...)
 	records = append(records, sorted(m.databaseRecords(ctx))...)
-	records = append(records, sorted(lanRecords(m.lanPath))...)
 	return records
 }
 
@@ -89,39 +85,6 @@ func (m Manager) databaseRecords(ctx context.Context) []Record {
 			continue
 		}
 		records = append(records, Record{IP: ip, Names: []string{m.n.DB(id)}})
-	}
-	return records
-}
-
-// lanRecords publishes names for LAN machines that are not mpd VMs,
-// from the hosts(5) file mpd-virt pushes in. Names outside the mpd tree
-// are dropped: this resolver's answers are final, so the file must not
-// make it authoritative for foreign names. A missing file means no LAN
-// servers.
-func lanRecords(path string) []Record {
-	body, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	var records []Record
-	for _, raw := range strings.Split(string(body), "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
-		var names []string
-		for _, h := range fields[1:] {
-			if h == net.RootDomain || strings.HasSuffix(h, "."+net.RootDomain) {
-				names = append(names, h)
-			}
-		}
-		if len(names) > 0 {
-			records = append(records, Record{IP: fields[0], Names: names})
-		}
 	}
 	return records
 }

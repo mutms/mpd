@@ -55,10 +55,6 @@ const (
 	SigningCertPath = CARootDir + "/vmCA.pem"
 	SigningKeyPath  = CARootDir + "/vmCA-key.pem"
 
-	// LanHostsPath holds hosts(5) names for non-mpd machines on the LAN,
-	// pushed in by `mpd-virt server sync`.
-	LanHostsPath = ConfDir + "/lan-hosts"
-
 	// TrustStorePath is where the CA lands in the system trust store.
 	TrustStorePath = "/usr/local/share/ca-certificates/mpd-local.crt"
 

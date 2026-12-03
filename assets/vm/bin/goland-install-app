@@ -60,8 +60,8 @@ Make one on a VM that has GoLand:
     goland-archive-app
 
 then copy it on your workstation to
-~/.mpd-virt/installers/<arch>/goland.tgz. mpd-virt pushes the matching
-it adopts or creates.
+~/.mpd-virt/installers/$(dpkg --print-architecture)/goland.tgz. mpd-virt
+pushes it on create and update.
 EOF
     exit 0
 fi

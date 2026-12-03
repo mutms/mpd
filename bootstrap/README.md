@@ -20,7 +20,7 @@ nothing. There is no orchestrator; callers list the steps.
 
 Interactive, may ask for root password once.
 
-Hostname gate (`mpd-<NNN>`, or a `mpd-template[-<suffix>]` / `mpd-sandbox[-<suffix>]` staging name),
+Hostname gate (`mpd-<NNN>`),
 Debian Trixie gate, refuses root. No-op if `sudo -n` already works; otherwise `su -c` installs
 sudo if missing and writes `/etc/sudoers.d/00-mpd-<user>`.
 

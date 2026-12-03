@@ -138,7 +138,7 @@ SSH SOCKS proxy — no host routing or /etc/hosts needed
 (requires sshd in the VM: sudo apt-get install openssh-server):
 
   1. Open the tunnel (leave it running):
-         ssh -D 1080 -N ${USER:-skodak}@${vm_ip}
+         ssh -D 1080 -N ${USER}@${vm_ip}
 
   2. Firefox → Settings → Network Settings → Manual proxy:
          SOCKS Host: 127.0.0.1   Port: 1080   (SOCKS v5)
@@ -148,7 +148,7 @@ SSH SOCKS proxy — no host routing or /etc/hosts needed
      Security → Certificates → View Certificates → Authorities →
      Import), from:
          /var/lib/mpd/conf/caroot/rootCA.pem
-     (copy it out with: scp ${USER:-skodak}@${vm_ip}:/var/lib/mpd/conf/caroot/rootCA.pem .)
+     (copy it out with: scp ${USER}@${vm_ip}:/var/lib/mpd/conf/caroot/rootCA.pem .)
 
   4. Browse to:  https://${nnn}.mpd.test/
 

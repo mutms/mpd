@@ -129,7 +129,7 @@ func main() {
 	root.Flags().SortFlags = false
 
 	root.Flags().BoolVar(&f.vmSetup, "vm-setup", false,
-		"Idempotent VM setup. Safe to run repeatedly. Adopts the current VM.")
+		"Idempotent VM setup. Safe to run repeatedly.")
 	root.Flags().BoolVar(&f.vmUpgrade, "vm-upgrade", false,
 		"Pull and rebuild mpd (plus mudev and the /srv/extra catalogues), then run --vm-setup.")
 	root.Flags().BoolVar(&f.vmStart, "vm-start", false,

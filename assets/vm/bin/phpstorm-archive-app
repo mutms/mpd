@@ -79,7 +79,7 @@ To seed it into every future ${ARCH} VM, run this on your workstation:
     mkdir -p ${OVERLAY}
     scp $(hostname):${DEST} ${OVERLAY}/
 
-mpd-virt pushes it on adopt and update, to ${ARCH} VMs only. It lands
+mpd-virt pushes it on create and update. It lands
 at /opt/mpd/assets/installers/, read directly from there — no copy into
 the home. Then:
 

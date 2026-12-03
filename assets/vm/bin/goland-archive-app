@@ -78,7 +78,7 @@ To seed it into every future ${ARCH} VM, run this on your workstation:
     mkdir -p ${OVERLAY}
     scp $(hostname):${DEST} ${OVERLAY}/
 
-mpd-virt pushes it on adopt and update, to ${ARCH} VMs only; they run
+mpd-virt pushes it on create and update; then run
 
     goland-install-app
 EOF
