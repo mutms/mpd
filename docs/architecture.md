@@ -706,7 +706,7 @@ Wipe contract:
 
 - Mac ↔ VM transport: on a **managed VM** (an mpd-virt Apple container,
   `/etc/mpd/gw.json` present) `wg0` dials mpd-virt's gateway container at
-  `10.162.2.254:51820` and carries all the VM's traffic; the gateway routes
+  `10.161.254.1:51820` and carries all the VM's traffic; the gateway routes
   each VM's `10.163.<NNN>.0/24` back into its tunnel, so the Mac reaches
   project URLs, databases and service containers at their own addresses,
   several VMs at once. A **sandbox VM** has no tunnel and is used from its
@@ -840,7 +840,7 @@ intent persists in `/var/lib/mpd/state/services.json` (see §5).
 ### Mac-side DNS
 
 The Mac has one `/etc/resolver/mpd.test` pointing at the gateway
-(`10.162.1.254`), whose dnsmasq forwards each `<NNN>.mpd.test` to that VM's
+(`10.160.254.1`), whose dnsmasq forwards each `<NNN>.mpd.test` to that VM's
 dnsmasq through the tunnel. mpd-virt prints the commands; see
 [`networking.md`](networking.md).
 

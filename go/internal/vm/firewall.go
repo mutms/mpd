@@ -45,7 +45,7 @@ const managedLinkChains = `
 		iifname { "lo", "wg0", "%[1]s", "podman*" } accept
 		ct state established,related accept
 		meta l4proto icmp accept
-		ip saddr 10.162.2.1 tcp dport 22 accept
+		ip saddr 10.161.0.1 tcp dport 22 accept
 		udp dport 5353 accept
 		drop
 	}
@@ -54,7 +54,7 @@ const managedLinkChains = `
 		oifname { "lo", "wg0", "%[1]s", "podman*" } accept
 		ct state established,related accept
 		meta l4proto icmp accept
-		ip daddr 10.162.2.254 udp dport 51820 accept
+		ip daddr 10.161.254.1 udp dport 51820 accept
 		udp sport 5353 accept
 		drop
 	}`

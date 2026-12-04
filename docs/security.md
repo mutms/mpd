@@ -151,11 +151,11 @@ affected. The Mac reaches the subnet through mpd-gw and `wg0`.
 
 On a managed VM the same firewall confines the VM's link to mpdnet:
 
-- **in:** `tcp/22` from the Mac's mpdnet address (`10.162.2.1`) only —
+- **in:** `tcp/22` from the Mac's mpdnet address (`10.161.0.1`) only —
   pubkey-only, root login disabled — and `udp/5353` (mDNS: avahi answers
   `mpd-<NNN>.local` with the hostname and IP, nothing else; LLMNR is
   switched off by `mpd --vm-setup`).
-- **out:** WireGuard to mpd-gw (`10.162.2.254:51820`) and mDNS.
+- **out:** WireGuard to mpd-gw (`10.161.254.1:51820`) and mDNS.
   Everything else leaves through `wg0`.
 
 Everything else — portal, project HTTPS, databases, extra services —

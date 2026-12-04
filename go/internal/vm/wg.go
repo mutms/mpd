@@ -26,7 +26,7 @@ const (
 
 	// The gateway's fixed addresses: its WireGuard endpoint on mpdnet and
 	// its end of the tunnel, which also serves DNS.
-	gwEndpoint = "10.162.2.254:51820"
+	gwEndpoint = "10.161.254.1:51820"
 	gwTunnelIP = "10.162.0.1"
 )
 

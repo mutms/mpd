@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.2.0
 
 ### Changed
 
@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`/etc/mpd/gw.json`), and the sandbox (`setup/mpd-sandbox-setup.sh`) in
   any Debian Trixie VM.
 - The sandbox setup no longer converts the network stack or reboots.
+- Managed VMs dial mpd-gw at `10.161.254.1` and accept ssh from the Mac at
+  `10.161.0.1` (mpd-virt's `/16` networks).
 - Postgres containers get a 1G `/dev/shm` (podman's 64M broke parallel
   queries).
 

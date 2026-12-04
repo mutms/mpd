@@ -19,16 +19,16 @@ trust) belongs to mpd-virt; this document covers the VM.
 
 ```text
 Mac
-  │  route 10.163.0.0/16 via 10.162.1.254, /etc/resolver/mpd.test → 10.162.1.254
+  │  route 10.163.0.0/16 via 10.160.254.1, /etc/resolver/mpd.test → 10.160.254.1
   │
 mpd-gw  (mpd-virt's gateway container)
-  │  mpdgw 10.162.1.254   NAT out (internet, LAN); DNS for the Mac
-  │  mpdnet 10.162.2.254  WireGuard endpoint :51820
+  │  mpdgw 10.160.254.1   NAT out (internet, LAN); DNS for the Mac
+  │  mpdnet 10.161.254.1  WireGuard endpoint :51820
   │  wg0 10.162.0.1       dnsmasq; NNN.mpd.test → 10.163.NNN.1,
   │                       LAN names from `mpd-virt gw server add`
   │
 VM mpd-<NNN>  (managed)
-  │  link on mpdnet 10.162.2.0/24: ssh from the Mac (.1), mDNS, WireGuard to .254
+  │  link on mpdnet 10.161.0.0/16: ssh from the Mac (.0.1), mDNS, WireGuard to .254.1
   │  wg0 10.162.0.<NNN>: every other packet, both ways
   │
   │  Static bridge mpdbr0
@@ -59,7 +59,7 @@ a name that drifts silently stops resolving.
 - address `10.162.0.<NNN>/24`, key in `/etc/wireguard/mpd.key` (made once;
   mpd-virt creates it before vm-setup so it can register the VM with the
   gateway first);
-- one peer, the gateway, at `10.162.2.254:51820`, `AllowedIPs = 0.0.0.0/0`,
+- one peer, the gateway, at `10.161.254.1:51820`, `AllowedIPs = 0.0.0.0/0`,
   keepalive 25 s. wg-quick routes everything into the tunnel; the VM's own
   subnets stay direct;
 - `/etc/resolv.conf` → `10.162.0.1`, the gateway's dnsmasq.
@@ -107,8 +107,8 @@ own (`inet mpd_firewall`, so netavark never flushes it):
   default `10.88.0.0/16`, any network a script creates, any published port.
 - **managed VMs only**, input and output on the VM's link to mpdnet — any
   interface but `lo`, `wg0` and the bridges, since its name is the
-  runtime's: in, only ssh from the Mac (`10.162.2.1`), mDNS and ICMP; out,
-  only WireGuard to `10.162.2.254`, mDNS and ICMP. Everything else goes
+  runtime's: in, only ssh from the Mac (`10.161.0.1`), mDNS and ICMP; out,
+  only WireGuard to `10.161.254.1`, mDNS and ICMP. Everything else goes
   through `wg0`.
 
 Established traffic and the container→internet masquerade are untouched.
@@ -176,7 +176,7 @@ Every name mpd publishes is a line in one managed block in the VM's
 # BEGIN mpd
 # DNS records for 200.mpd.test, managed by mpd. Edits are overwritten.
 10.163.200.1 200.mpd.test
-10.162.2.17 vm.200.mpd.test
+10.161.0.17 vm.200.mpd.test
 10.163.200.100 mailpit.svc.200.mpd.test
 10.163.200.2 docs.200.mpd.test
 10.163.200.2 m45.200.mpd.test
