@@ -88,6 +88,16 @@ render_vhost() {
             echo "        env SERVER_SOFTWARE \"Apache/2.4 (Caddy frontdoor)\""
             echo "    }"
             echo "    file_server"
+            # Optional: give Caddy's own error responses (a missing file's
+            # 404) a body and a Content-Type. Caddy sends them bare, and
+            # some clients, such as SimplePie in Moodle's rsslib tests,
+            # expect a Content-Type header on every response.
+            if [ "$(jq -r '.errorPages // false' <<<"$backend_json")" = "true" ]; then
+                echo "    handle_errors {"
+                echo "        header Content-Type \"text/plain; charset=utf-8\""
+                echo "        respond \"{err.status_code} {err.status_text}\""
+                echo "    }"
+            fi
             ;;
         reverse-proxy)
             local upstream h2c

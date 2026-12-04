@@ -57,12 +57,15 @@ fi
 
 # The plain http URL must stay: Moodle's tests check HTTP/1.1 status
 # lines, and HTTPS here speaks HTTP/2. No catch-all script in tryFiles,
-# so a missing file answers 404.
+# so a missing file answers 404. errorPages gives that 404 a Content-Type,
+# as download.moodle.org does: SimplePie (rsslib_test::test_failurl) reads
+# the header without checking it is there.
 BACKEND='{
       "type": "php-fpm",
       "fastcgi": "127.0.0.1:'"${FPM_PORT}"'",
       "root": "'"${PROJECT_DIR}"'",
-      "tryFiles": ["{path}", "{path}/index.php"]
+      "tryFiles": ["{path}", "{path}/index.php"],
+      "errorPages": true
     }'
 cat > "/srv/meta/${PROJECT_NAME}/urls.json" <<JSON
 [
