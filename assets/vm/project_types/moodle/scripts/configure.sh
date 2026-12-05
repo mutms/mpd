@@ -78,6 +78,21 @@ if [ -n "$DB_TAG" ]; then
     esac
 fi
 
+# MPD_DB_LOCALE is an ICU locale such as cs-CZ for the PostgreSQL database
+# (sorting and case folding); PostgreSQL only, used when mpd creates the
+# database. Empty keeps the database default.
+DB_LOCALE="${MPD_DB_LOCALE:-}"
+if [ -n "$DB_LOCALE" ]; then
+    if [ "$DB_ENGINE" != "postgres" ]; then
+        echo "Error: MPD_DB_LOCALE='${DB_LOCALE}' is supported only with MPD_DB=postgres." >&2
+        exit 1
+    fi
+    if [[ ! "$DB_LOCALE" =~ ^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$ ]]; then
+        echo "Error: MPD_DB_LOCALE='${DB_LOCALE}' is not an ICU locale like cs-CZ." >&2
+        exit 1
+    fi
+fi
+
 # The script runs as the dev user and /srv/data is dev-owned, so
 # plain mkdir/chmod work.
 # Behat sites 1 to 3 sit beside the unnumbered one, see config-mpd.php.
@@ -261,6 +276,7 @@ cat > "${EFFECTIVE_FILE}" <<EOF
   "dbTag": "${DB_TAG}",
   "dbEngine": "${DB_ENGINE}",
   "dbVersion": "${DB_VERSION}",
+  "dbLocale": "${DB_LOCALE}",
   "databaseId": "${DATABASE_ID}"
 }
 EOF

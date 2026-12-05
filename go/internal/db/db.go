@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -380,7 +381,10 @@ func Drop(ctx context.Context, out io.Writer, engine, container, host, dbName st
 // Idempotent: `mpd start` runs it every time. Credentials are all the
 // project name; see docs/security.md.
 // host is the engine's DNS name, shown to the user.
-func CreateFor(ctx context.Context, out io.Writer, engine, container, host, dbName string, p *podman.Client) error {
+// locale (MPD_DB_LOCALE, PostgreSQL only) is an ICU locale such as cs-CZ for
+// a new database; an existing database keeps its locale and gets a warning
+// when it differs, because PostgreSQL cannot change it afterwards.
+func CreateFor(ctx context.Context, out io.Writer, engine, container, host, dbName, locale string, p *podman.Client) error {
 	fmt.Fprintf(out, "Creating user and database '%s' in %s ...\n", dbName, host)
 
 	switch engine {
@@ -403,14 +407,26 @@ func CreateFor(ctx context.Context, out io.Writer, engine, container, host, dbNa
 			return fmt.Errorf("Failed to check PostgreSQL database '%s'.", dbName)
 		}
 		if strings.TrimSpace(res.Stdout) == "1" {
+			warnLocaleMismatch(ctx, out, container, dbName, locale, p)
 			return nil
 		}
 		create := fmt.Sprintf(`CREATE DATABASE "%s" OWNER "%s";`, dbName, dbName)
+		if locale != "" {
+			if !icuLocaleRe.MatchString(locale) {
+				return fmt.Errorf("MPD_DB_LOCALE '%s' is not an ICU locale like cs-CZ.", locale)
+			}
+			// template0: template1 may carry the cluster's libc locale only.
+			create = fmt.Sprintf(`CREATE DATABASE "%s" OWNER "%s" TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE '%s';`,
+				dbName, dbName, locale)
+		}
 		if code := p.ExecQuietly(ctx, container, "psql", "-U", "postgres", "-c", create); code != 0 {
 			return fmt.Errorf("Failed to create database '%s'.", dbName)
 		}
 
 	case "mariadb", "mysql":
+		if locale != "" {
+			return fmt.Errorf("MPD_DB_LOCALE is supported only with PostgreSQL.")
+		}
 		sql := fmt.Sprintf(
 			"CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;\n"+
 				"CREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s';\n"+
@@ -429,4 +445,34 @@ func CreateFor(ctx context.Context, out io.Writer, engine, container, host, dbNa
 		return unknownEngine(engine)
 	}
 	return nil
+}
+
+// icuLocaleRe accepts ICU locale names such as cs, cs-CZ or sr-Latn-RS; it
+// also keeps the value safe inside the SQL literal.
+var icuLocaleRe = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
+
+// warnLocaleMismatch tells the user when an existing PostgreSQL database
+// was created with another locale than MPD_DB_LOCALE asks for. to_jsonb
+// reads the row whatever the server version calls the column (datlocale
+// since 17, daticulocale before).
+func warnLocaleMismatch(ctx context.Context, out io.Writer, container, dbName, locale string, p *podman.Client) {
+	res, err := p.ExecCapture(ctx, container, "psql", "-U", "postgres", "-tAc",
+		fmt.Sprintf("SELECT coalesce(to_jsonb(d)->>'datlocale', to_jsonb(d)->>'daticulocale', '') FROM pg_database d WHERE datname='%s';", dbName))
+	if err != nil || res.Code != 0 {
+		return
+	}
+	current := strings.TrimSpace(res.Stdout)
+	if current == locale {
+		return
+	}
+	describe := func(l string) string {
+		if l == "" {
+			return "the default locale"
+		}
+		return "locale " + l
+	}
+	have, want := describe(current), describe(locale)
+	fmt.Fprintf(out, "  Warning: database '%s' uses %s, MPD_DB_LOCALE asks for %s.\n"+
+		"  The locale is set only when the database is created: run mpd reset %s to recreate it (data is lost).\n",
+		dbName, have, want, dbName)
 }

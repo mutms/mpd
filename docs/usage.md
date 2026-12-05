@@ -814,6 +814,11 @@ mpd start moodle45            # reconfigures + starts: fresh, empty database
 mpd reset moodle45
 vi /srv/projects/moodle45/mpd.env  # MPD_DB=postgres:18
 mpd start moodle45            # config-mpd.php regenerated for the new engine, then started
+
+# Change the PostgreSQL locale (sorting, case folding) of an existing site.
+mpd reset moodle45
+vi /srv/projects/moodle45/mpd.env  # MPD_DB_LOCALE=cs-CZ
+mpd start moodle45            # database recreated with the ICU locale
 ```
 
 **Kept:** `/srv/projects/<project>/` — the code, git history, `mpd.env`

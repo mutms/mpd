@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `doc2md` document to Markdown converter.
 - `office-install` for LibreOffice.
+- `MPD_DB_LOCALE` for the PostgreSQL database locale.
 
 ## v0.2.0
 

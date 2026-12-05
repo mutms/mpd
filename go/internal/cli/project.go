@@ -508,7 +508,8 @@ func reconcileProject(ctx context.Context, out io.Writer, name string, args []st
 			return err
 		}
 		fmt.Fprintf(out, "\n\033[1m==> Creating database '%s'\033[0m\n", name)
-		if err := db.CreateFor(ctx, out, ref.Engine, ref.Container, d.Net.DB(ref.ID), name, d.Podman); err != nil {
+		dbLocale, _ := effective["dbLocale"].(string)
+		if err := db.CreateFor(ctx, out, ref.Engine, ref.Container, d.Net.DB(ref.ID), name, dbLocale, d.Podman); err != nil {
 			return err
 		}
 		entry.DatabaseEngine, entry.DatabaseVersion, entry.DatabaseID = ref.Engine, ref.Version, ref.ID
