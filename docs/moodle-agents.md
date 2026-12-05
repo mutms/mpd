@@ -46,6 +46,7 @@ Run them from anywhere inside the project tree. Full list and options:
 | Query the site database | `mdl-agent-sql 'SELECT … FROM {user}'` (`--json`, `--tsv`, `--limit`); `--write` to change data |
 | Run a plugin's upgrade steps again | `mdl-agent-downgrade <plugin> <version>`, then `mdl-upgrade`; the database is not rolled back |
 | See what earlier sessions did to the site | `mdl-agent-log [n]` lists the logged `mdl-agent-*` calls |
+| Read a customer document (docx, odt, xlsx, pdf, ...) | `doc2md <file>...` writes `<name>.md` next to it and prints the path; never pip-install converters |
 | See a page as a user | `mdl-agent-screenshot [--user=<username>] /local/path` prints the PNG's path; read the image |
 | Save / restore database + dataroot | `mdl-data-backup [name]` / `mdl-data-restore <name>` (`--list`) |
 | PHPUnit | `phpunit-init`, then `phpunit --testsuite <component>_testsuite` or `phpunit <path to test file>` |

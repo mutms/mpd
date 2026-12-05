@@ -147,7 +147,15 @@ DESKTOP_PKGS=(
     fonts-noto-core fonts-roboto fonts-open-sans fonts-firacode
 )
 
-ALL_PKGS=("${BASE_PKGS[@]}" "${CONTROL_PKGS[@]}" "${STACK_PKGS[@]}" "${PHP_PKGS[@]}" "${AGENT_PKGS[@]}" "${GUEST_PKGS[@]}" "${DESKTOP_PKGS[@]}")
+# Document converters for `doc2md`: customer documents (docx, odt, xlsx,
+# pdf, ...) become Markdown that agents can read. Signed Debian packages on
+# purpose: agents never pip-install converters into scratch environments.
+# LibreOffice (also for old binary formats) is opt-in (`office-install`, ~360 MB).
+DOC_PKGS=(
+    pandoc poppler-utils python3-openpyxl librsvg2-bin
+)
+
+ALL_PKGS=("${BASE_PKGS[@]}" "${CONTROL_PKGS[@]}" "${STACK_PKGS[@]}" "${PHP_PKGS[@]}" "${AGENT_PKGS[@]}" "${GUEST_PKGS[@]}" "${DESKTOP_PKGS[@]}" "${DOC_PKGS[@]}")
 
 step "Package set (${#ALL_PKGS[@]} packages)"
 missing=()

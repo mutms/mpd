@@ -120,7 +120,8 @@ time, seconds on re-runs; VM resume from suspend, seconds.
 
 **Top-level repo layout:** `bin/` (just the built `bin/mpd`), `go/`
 (control plane), `assets/` (VM/service definitions and shell, plus the
-VM tools under `assets/vm/bin/`: `claude-install`,
+VM tools under `assets/vm/bin/`: `claude-install`, `doc2md` (documents to
+Markdown) with the opt-in LibreOffice `office-install`,
 `gnome-start`/`gnome-stop`, `rdp-start`/`rdp-stop`, `vscode-install`,
 `goland-archive-app`/`goland-install-app` — seed a Toolbox GoLand into new
 VMs as a tarball instead of re-downloading it), `bootstrap/`

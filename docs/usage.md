@@ -462,6 +462,8 @@ Stack-independent ones first:
 |---------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `claude-install`                | Idempotent install of Claude Code (Anthropic's CLI) to `~/.local/bin/claude` via the upstream `curl \| bash` installer. Re-runs no-op.                                                                                                                                                                                                     |
 | `node-install`                  | Idempotent install of nvm + Node.js (LTS by default) into `$HOME/.nvm/` (upstream-standard). After install, `nvm`/`node`/`npm` are on PATH for new login shells; `nvm install <ver>` then works without sudo. Re-runs no-op.                                                                                                               |
+| `doc2md <file>...`              | Convert documents to Markdown next to the input (`--out=<dir>`, `--force`): docx, odt, rtf, html and epub through pandoc (images in `<name>_media/`), xlsx as one table per sheet, pdf as page text. Inputs are untrusted: pandoc runs with `--sandbox`, Python with `-I`. The converters are Debian packages from bootstrap (`DOC_PKGS`); doc2md never installs anything. |
+| `office-install`                | Idempotent install of LibreOffice from Debian (Writer, Calc, Impress with GTK3 for the GNOME session; about 360 MB); `doc2md` also uses it headless to convert doc, xls and ods. Opt-in, re-runs no-op. |
 | `vscode-install`                | Idempotent install of Visual Studio Code from Microsoft's own Debian repository (`packages.microsoft.com/repos/code`, signed key in its own keyring), added to the GNOME dash, with the Marp extension for writing Markdown slide decks. `--no-extensions` for the editor alone.  |
 | `phpstorm-archive-app`          | Pack this VM's Toolbox-installed PhpStorm backend into `/opt/mpd/assets/installers/phpstorm.tgz`, and print the `scp` line that seeds it into every future VM through `~/.mpd-virt/installers/` on your Mac.                                                                                                                                               |
 | `phpstorm-install-app`          | Unpack `/opt/mpd/assets/installers/phpstorm.tgz` (or `~/install/phpstorm.tgz`) into the Toolbox apps directory, so a fresh VM skips the three-gigabyte backend download. No-ops when PhpStorm is already there or neither tarball is.                                                                                                      |
@@ -934,6 +936,8 @@ project (see "The VM's desktop, and reaching it from a tablet"):
 gnome-start / gnome-stop         # desktop on / off, persistent across reboots
 rdp-start / rdp-stop             # open / close RDP on tcp/3389 (opt-in, password-authenticated)
 claude-install                   # Claude Code on the VM
+doc2md <file>...                 # docx, odt, xlsx, pdf, ... to Markdown next to the input
+office-install                   # LibreOffice for the desktop and doc2md's old formats (doc, xls, ods)
 goland-archive-app               # pack this VM's Toolbox GoLand into /opt/mpd/assets/installers/goland.tgz
 goland-install-app               # unpack that tarball on a new VM instead of downloading GoLand
 ```

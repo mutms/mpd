@@ -1,0 +1,176 @@
+#!/bin/bash
+# doc2md — convert documents to Markdown that agents can read and quote.
+#
+# Usage: doc2md [--out=<dir>] [--force] <file>...
+#   --out=<dir>   write the Markdown into <dir>, default next to each input
+#   --force       overwrite existing .md files (and their _media folders)
+#
+# Writes <name>.md for every input and prints its path.
+#   docx, odt, rtf, html, epub   pandoc (GitHub Markdown, images in <name>_media/)
+#   xlsx                         one table per sheet (openpyxl, values not formulas)
+#   pdf                          text of each page (pdftotext -layout)
+#   doc, xls, ods                LibreOffice converts them first (run office-install)
+#
+# Inputs are treated as untrusted: pandoc runs with --sandbox, Python with -I.
+# doc2md never installs anything; the converters come from mpd bootstrap.
+set -euo pipefail
+
+OUTDIR=""
+FORCE=0
+FILES=()
+for arg in "$@"; do
+    case "$arg" in
+        --out=*) OUTDIR="${arg#--out=}" ;;
+        --force) FORCE=1 ;;
+        -h|--help)
+            sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        -*) echo "Unknown option '${arg}'." >&2; exit 1 ;;
+        *)  FILES+=("$arg") ;;
+    esac
+done
+
+if [ ${#FILES[@]} -eq 0 ]; then
+    echo "Usage: doc2md [--out=<dir>] [--force] <file>... (doc2md --help)" >&2
+    exit 1
+fi
+if [ -n "$OUTDIR" ] && [ ! -d "$OUTDIR" ]; then
+    echo "--out directory '${OUTDIR}' does not exist." >&2
+    exit 1
+fi
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+need() {
+    if ! command -v "$1" >/dev/null 2>&1; then
+        echo "doc2md: '$1' is missing. ${2}" >&2
+        exit 1
+    fi
+}
+
+need_bootstrap() {
+    need "$1" "It comes from mpd bootstrap: run 'mpd --vm-upgrade' (or bootstrap/20-install-software.sh)."
+}
+
+# pandoc input file -> markdown; media extracted next to the output.
+from_pandoc() {
+    local in="$1" dir="$2" name="$3"
+    need_bootstrap pandoc
+    (cd "$dir" && pandoc --sandbox -t gfm --wrap=none --extract-media="${name}_media" -o "${name}.md" "$in")
+}
+
+from_xlsx() {
+    local in="$1" out="$2"
+    need_bootstrap python3
+    if ! python3 -I -c 'import openpyxl' 2>/dev/null; then
+        echo "doc2md: python3-openpyxl is missing. It comes from mpd bootstrap: run 'mpd --vm-upgrade'." >&2
+        exit 1
+    fi
+    python3 -I - "$in" "$out" <<'PY'
+import datetime
+import sys
+
+import openpyxl
+
+src, dst = sys.argv[1], sys.argv[2]
+
+
+def cell(value):
+    if value is None:
+        return ''
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    elif isinstance(value, datetime.datetime):
+        value = value.date().isoformat() if value.time() == datetime.time() else value.isoformat(sep=' ')
+    elif isinstance(value, (datetime.date, datetime.time)):
+        value = value.isoformat()
+    return str(value).replace('\\', '\\\\').replace('|', '\\|').replace('\r\n', '<br>').replace('\n', '<br>').strip()
+
+
+book = openpyxl.load_workbook(src, read_only=True, data_only=True)
+parts = []
+for sheet in book.worksheets:
+    rows = [[cell(v) for v in row] for row in sheet.iter_rows(values_only=True)]
+    while rows and not any(rows[-1]):
+        rows.pop()
+    width = max((max((i + 1 for i, v in enumerate(r) if v), default=0) for r in rows), default=0)
+    parts.append(f'## {sheet.title}\n')
+    if not width:
+        parts.append('(empty sheet)\n')
+        continue
+    rows = [(r + [''] * width)[:width] for r in rows]
+    lines = ['| ' + ' | '.join(rows[0]) + ' |', '|' + ' --- |' * width]
+    lines += ['| ' + ' | '.join(r) + ' |' for r in rows[1:]]
+    parts.append('\n'.join(lines) + '\n')
+with open(dst, 'w', encoding='utf-8') as f:
+    f.write('\n'.join(parts))
+PY
+}
+
+from_pdf() {
+    local in="$1" out="$2"
+    need_bootstrap pdftotext
+    pdftotext -layout -enc UTF-8 "$in" "$TMP/pdf.txt"
+    python3 -I - "$TMP/pdf.txt" "$out" <<'PY'
+import sys
+
+pages = open(sys.argv[1], encoding='utf-8').read().split('\f')
+while pages and not pages[-1].strip():
+    pages.pop()
+out = []
+for number, text in enumerate(pages, 1):
+    out.append(f'## Page {number}\n\n```text\n{text.rstrip()}\n```\n')
+with open(sys.argv[2], 'w', encoding='utf-8') as f:
+    f.write('\n'.join(out))
+PY
+}
+
+# LibreOffice converts old or presentation formats to docx/xlsx in $TMP.
+via_soffice() {
+    local in="$1" target="$2"
+    need soffice "Old Office formats need LibreOffice: run office-install."
+    local outdir="$TMP/soffice"
+    mkdir -p "$outdir"
+    soffice -env:UserInstallation="file://$TMP/profile" --headless --convert-to "$target" --outdir "$outdir" "$in" >/dev/null 2>&1
+    local converted
+    converted="$outdir/$(basename "${in%.*}").${target}"
+    if [ ! -f "$converted" ]; then
+        echo "doc2md: LibreOffice could not convert '${in}'." >&2
+        exit 1
+    fi
+    echo "$converted"
+}
+
+for file in "${FILES[@]}"; do
+    if [ ! -f "$file" ]; then
+        echo "doc2md: '${file}' is not a file." >&2
+        exit 1
+    fi
+    in="$(realpath "$file")"
+    name="$(basename "${in%.*}")"
+    dir="${OUTDIR:-$(dirname "$in")}"
+    dir="$(realpath "$dir")"
+    out="$dir/${name}.md"
+    media="$dir/${name}_media"
+    if { [ -e "$out" ] || [ -e "$media" ]; } && [ "$FORCE" = 0 ]; then
+        echo "doc2md: '${out}' or '${media}' exists, use --force to overwrite." >&2
+        exit 1
+    fi
+    rm -rf "$media"
+
+    ext="${in##*.}"
+    case "${ext,,}" in
+        docx|odt|rtf|html|htm|epub) from_pandoc "$in" "$dir" "$name" ;;
+        xlsx|xlsm)                  from_xlsx "$in" "$out" ;;
+        pdf)                        from_pdf "$in" "$out" ;;
+        doc)                        from_pandoc "$(via_soffice "$in" docx)" "$dir" "$name" ;;
+        xls|ods)                    from_xlsx "$(via_soffice "$in" xlsx)" "$out" ;;
+        *)
+            echo "doc2md: unsupported file type '.${ext}' of '${file}'." >&2
+            exit 1
+            ;;
+    esac
+    echo "$out"
+done
