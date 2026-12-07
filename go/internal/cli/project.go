@@ -154,16 +154,20 @@ func waitForURL(ctx context.Context, out io.Writer, url string) {
 
 	// Anything below 500 means the vhost is wired to a live backend; a
 	// redirect counts and is not followed.
+	var last string
 	probe := func() bool {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
+			last = err.Error()
 			return false
 		}
 		resp, err := client.Do(req)
 		if err != nil {
+			last = err.Error()
 			return false
 		}
 		defer resp.Body.Close()
+		last = resp.Status
 		return resp.StatusCode < 500
 	}
 
@@ -178,7 +182,7 @@ func waitForURL(ctx context.Context, out io.Writer, url string) {
 			return
 		}
 	}
-	fmt.Fprintf(out, "  Warning: %s did not answer within 30s.\n", url)
+	fmt.Fprintf(out, "  Warning: %s did not answer within 30s. Last result: %s\n", url, last)
 }
 
 // trustingClient is an HTTP client that trusts this VM's anchor and
