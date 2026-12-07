@@ -172,6 +172,19 @@ network, or on a private network behind a bastion or a zero-trust
 tunnel. Not on the open internet. A managed VM's link does not accept
 it. See "Intentional compromises".
 
+**`tcp/666` — VS Code for the browser, opt-in.** `vscode-start` runs
+`code serve-web` on `127.0.0.1:8666` as the dev user
+(`mpd-vscode-web.service`) and has the apex caddy front it on
+`<NNN>.mpd.test:666`, bound to the gateway `.1` like the portal, so it
+sits behind the subnet firewall and reaches the Mac only through `wg0`.
+Every request needs the connection token (in the URL once, then a
+cookie); the token lives in `~/.config/vscode-serve-web/token`, mode
+0600, and `vscode-start --new-token` replaces it. The port is reachable
+only from the VM and through the gateway, so the token guards against
+other local users and against web pages that probe local ports.
+`vscode-stop` closes the port, disables the unit and deletes the token,
+so old links and cookies stop working.
+
 **Who is trusted**: the developer. They have full access to everything:
 SSH into the VM, read/write on all source code, admin access to all
 databases, root via passwordless sudo.

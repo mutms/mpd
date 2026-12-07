@@ -1,0 +1,49 @@
+#!/bin/bash
+# vscode-stop — close what vscode-start opened: stop the VS Code web
+# server, now and at boot, remove its port from caddy, and delete the
+# token. Idempotent.
+set -euo pipefail
+
+step() { printf '\n==> %s\n' "$*"; }
+ok()   { printf '    ok: %s\n' "$*"; }
+
+case "${1:-}" in
+    -h | --help)
+        echo "Usage: vscode-stop"
+        echo
+        echo "Stop VS Code for the browser, close its port and delete the token."
+        echo "The next vscode-start prints a new link."
+        exit 0
+        ;;
+    "") ;;
+    *) printf 'Error: Unknown argument: %s (takes none)\n' "$1" >&2; exit 1 ;;
+esac
+
+UNIT=mpd-vscode-web.service
+SNIPPET=/etc/caddy/conf.d/vscode-web.caddy
+TOKEN_FILE="${HOME}/.config/vscode-serve-web/token"
+
+step "TLS frontdoor"
+if [ -f "${SNIPPET}" ]; then
+    sudo rm -f "${SNIPPET}"
+    sudo systemctl reload caddy.service
+    ok "removed ${SNIPPET}"
+else
+    ok "already closed"
+fi
+
+step "VS Code server (${UNIT})"
+if [ -f "/etc/systemd/system/${UNIT}" ]; then
+    sudo systemctl disable --now "${UNIT}" >/dev/null 2>&1 || true
+    ok "stopped and disabled"
+else
+    ok "not installed"
+fi
+
+step "Token"
+if [ -f "${TOKEN_FILE}" ]; then
+    rm -f "${TOKEN_FILE}"
+    ok "deleted; old links and browser cookies no longer work"
+else
+    ok "none"
+fi

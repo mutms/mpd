@@ -1,0 +1,151 @@
+#!/bin/bash
+# vscode-start — serve VS Code in the browser (code serve-web) on
+# https://<NNN>.mpd.test:666/, behind a secret token. Idempotent;
+# `vscode-stop` closes it again.
+set -euo pipefail
+
+step() { printf '\n==> %s\n' "$*"; }
+ok()   { printf '    ok: %s\n' "$*"; }
+warn() { printf '    warn: %s\n' "$*"; }
+die()  { printf 'Error: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat <<'EOF'
+Usage: vscode-start [--new-token]
+
+Start VS Code for the browser and print its address, with the token.
+Open that address from any machine that reaches this VM's names.
+The token stays the same across reboots; vscode-stop deletes it.
+
+  --new-token   make a new token; links with the old one stop working
+
+Close it again with `vscode-stop`.
+EOF
+}
+
+NEW_TOKEN=0
+case "${1:-}" in
+    --new-token) NEW_TOKEN=1 ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    "") ;;
+    *) die "Unknown argument: $1 (accepts --new-token)" ;;
+esac
+
+[ "$(id -u)" -ne 0 ] || die "run this as your dev user, not root."
+
+PUBLIC_PORT=666
+LOCAL_PORT=8666
+UNIT=mpd-vscode-web.service
+UNIT_PATH="/etc/systemd/system/${UNIT}"
+SNIPPET=/etc/caddy/conf.d/vscode-web.caddy
+TOKEN_FILE="${HOME}/.config/vscode-serve-web/token"
+SVC_CERT=/var/lib/mpd/conf/service/cert.pem
+SVC_KEY=/var/lib/mpd/conf/service/key.pem
+
+step "Visual Studio Code"
+command -v code >/dev/null 2>&1 || die "VS Code is not installed. Run 'vscode-install', then run vscode-start again."
+ok "$(command -v code) ($(code --version 2>/dev/null | head -1))"
+
+# The apex caddy reads conf.d only if this VM's Caddyfile imports it.
+step "Apex caddy"
+grep -q '^import /etc/caddy/conf.d/' /etc/caddy/Caddyfile 2>/dev/null \
+    || die "The caddy config is older than this tool. Run 'mpd --vm-setup', then run vscode-start again."
+if [ ! -r "${SVC_CERT}" ] || [ ! -r "${SVC_KEY}" ]; then
+    die "No mpd service certificate. Run 'mpd --vm-setup' first."
+fi
+HOST="$(openssl x509 -in "${SVC_CERT}" -noout -ext subjectAltName 2>/dev/null \
+    | grep -o 'DNS:[^,]*' | head -n1 | cut -d: -f2)"
+[ -n "${HOST}" ] || die "Cannot read the VM name from ${SVC_CERT}."
+BIND_IP="$(getent ahostsv4 "${HOST}" | awk 'NR == 1 {print $1}')"
+[ -n "${BIND_IP}" ] || die "${HOST} does not resolve on this VM. Run 'mpd --vm-setup'."
+ok "${HOST} on ${BIND_IP}"
+
+step "Token"
+if [ "${NEW_TOKEN}" = 1 ] || [ ! -s "${TOKEN_FILE}" ]; then
+    install -d -m 700 "$(dirname "${TOKEN_FILE}")"
+    (umask 077 && openssl rand -hex 24 > "${TOKEN_FILE}")
+    ok "new token in ${TOKEN_FILE}"
+    TOKEN_CHANGED=1
+else
+    ok "kept ${TOKEN_FILE}"
+    TOKEN_CHANGED=0
+fi
+TOKEN="$(cat "${TOKEN_FILE}")"
+
+# Loopback only: caddy is the one way in, and it adds TLS.
+step "VS Code server (${UNIT})"
+unit_body="[Unit]
+Description=VS Code for the browser (managed by vscode-start)
+After=network.target
+
+[Service]
+User=$(id -un)
+Group=$(id -gn)
+WorkingDirectory=/srv/projects
+ExecStart=$(command -v code) serve-web --host 127.0.0.1 --port ${LOCAL_PORT} --connection-token-file ${TOKEN_FILE} --accept-server-license-terms --disable-telemetry --default-folder /srv/projects
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target
+"
+if [ "$(sudo cat "${UNIT_PATH}" 2>/dev/null)" != "${unit_body%$'\n'}" ]; then
+    printf '%s' "${unit_body}" | sudo tee "${UNIT_PATH}" >/dev/null
+    sudo chmod 644 "${UNIT_PATH}"
+    sudo systemctl daemon-reload
+    UNIT_CHANGED=1
+else
+    UNIT_CHANGED=0
+fi
+sudo systemctl enable "${UNIT}" >/dev/null 2>&1
+if [ "${UNIT_CHANGED}" = 1 ] || [ "${TOKEN_CHANGED}" = 1 ] || ! systemctl is-active --quiet "${UNIT}"; then
+    sudo systemctl restart "${UNIT}"
+fi
+for _ in $(seq 1 30); do
+    curl -s -o /dev/null "http://127.0.0.1:${LOCAL_PORT}/" && break
+    sleep 1
+done
+curl -s -o /dev/null "http://127.0.0.1:${LOCAL_PORT}/" \
+    || die "VS Code server does not answer on 127.0.0.1:${LOCAL_PORT}. Inspect: journalctl -u ${UNIT}"
+ok "listening on 127.0.0.1:${LOCAL_PORT}, enabled at boot"
+
+step "TLS frontdoor (:${PUBLIC_PORT})"
+snippet_body="# Managed by vscode-start. Removed by vscode-stop.
+https://${HOST}:${PUBLIC_PORT} {
+	bind ${BIND_IP}
+	tls ${SVC_CERT} ${SVC_KEY}
+	reverse_proxy 127.0.0.1:${LOCAL_PORT}
+}"
+if [ "$(cat "${SNIPPET}" 2>/dev/null)" != "${snippet_body}" ]; then
+    sudo install -d -m 755 "$(dirname "${SNIPPET}")"
+    printf '%s\n' "${snippet_body}" | sudo tee "${SNIPPET}" >/dev/null
+    sudo chmod 644 "${SNIPPET}"
+    sudo systemctl reload caddy.service \
+        || die "caddy did not take the new config. Inspect: journalctl -u caddy"
+fi
+code_status="$(curl -s -o /dev/null -w '%{http_code}' "https://${HOST}:${PUBLIC_PORT}/?tkn=${TOKEN}" || true)"
+case "${code_status}" in
+    2?? | 3??) ok "https://${HOST}:${PUBLIC_PORT}/ answers (${code_status})" ;;
+    *) warn "https://${HOST}:${PUBLIC_PORT}/ answered '${code_status}'. Inspect: journalctl -u caddy" ;;
+esac
+
+cat <<EOF
+
+================================================================
+  VS Code for the browser
+================================================================
+
+Open:
+
+    https://${HOST}:${PUBLIC_PORT}/?tkn=${TOKEN}
+
+Only this VM and the machines routed to it can reach the port.
+The token keeps out other local users and other local web pages.
+
+The browser keeps the token in a cookie, so later visits need only
+https://${HOST}:${PUBLIC_PORT}/. Run 'vscode-stop' to close the port and
+delete the token, or 'vscode-start --new-token' to replace the token.
+EOF

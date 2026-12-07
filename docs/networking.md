@@ -35,6 +35,7 @@ VM mpd-<NNN>  (managed)
   │    10.163.<NNN>.1   dnsmasq   :53  — DNS for *.test (also on .2 and loopback)
   │                     caddy     :80  — redirect to :443
   │                     caddy     :443 — the zone apex only (the portal)
+  │                     caddy     :666 — VS Code for the browser (opt-in, vscode-start)
   │    10.163.<NNN>.2   mpd-caddy :443 — every project vhost
   │                     mpd-caddy :80  — plain-HTTP vhosts (only exttests)
   │

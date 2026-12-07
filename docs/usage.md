@@ -940,6 +940,7 @@ project (see "The VM's desktop, and reaching it from a tablet"):
 ```bash
 gnome-start / gnome-stop         # desktop on / off, persistent across reboots
 rdp-start / rdp-stop             # open / close RDP on tcp/3389 (opt-in, password-authenticated)
+vscode-start / vscode-stop       # VS Code in the browser at https://<NNN>.mpd.test:666/ (opt-in, token-authenticated)
 claude-install                   # Claude Code on the VM
 doc2md <file>...                 # docx, odt, xlsx, pdf, ... to Markdown next to the input
 office-install                   # LibreOffice for the desktop and doc2md's old formats (doc, xls, ods)
