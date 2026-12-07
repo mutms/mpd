@@ -1,0 +1,44 @@
+#!/bin/bash
+# claude-memories-restore — unpack /srv/backups/claude-memories.tgz into
+# ~/.claude/projects/. Files with the same name are replaced; other
+# memories stay.
+set -euo pipefail
+
+CLAUDE_DIR="$HOME/.claude"
+SRC="/srv/backups/claude-memories.tgz"
+
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat <<'EOF2'
+Usage: claude-memories-restore
+
+Unpack /srv/backups/claude-memories.tgz into ~/.claude/projects/.
+A memory file with the same name is replaced. Other memories stay.
+Make the backup with `claude-memories-backup`.
+EOF2
+}
+
+case "${1:-}" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    "") ;;
+    *) die "Unknown argument: $1 (takes none)" ;;
+esac
+
+[ -f "${SRC}" ] || die "No backup at ${SRC}. Copy it here from your workstation:
+    scp claude-memories.tgz $(hostname):/srv/backups/"
+
+# Accept only memory directories, so the archive cannot write elsewhere.
+while IFS= read -r entry; do
+    [[ "$entry" =~ ^projects/[^/]+/memory(/[^/]+)*/?$ ]] && [[ "$entry" != *..* ]] ||
+        die "Unexpected path in ${SRC}: ${entry}"
+done < <(tar -tzf "${SRC}")
+
+mkdir -p "${CLAUDE_DIR}"
+tar -xzf "${SRC}" -C "${CLAUDE_DIR}" --no-same-owner
+
+echo "Restored memories from ${SRC}:"
+tar -tzf "${SRC}" | sed -n 's#^projects/\([^/]*\)/memory/$#  \1#p'

@@ -1,0 +1,66 @@
+#!/bin/bash
+# claude-memories-backup — save Claude Code's memories of every project
+# into /srv/backups/claude-memories.tgz, replacing the previous backup.
+# Restore them in another VM with claude-memories-restore.
+set -euo pipefail
+
+CLAUDE_DIR="$HOME/.claude"
+DEST_DIR="/srv/backups"
+DEST="${DEST_DIR}/claude-memories.tgz"
+
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat <<'EOF2'
+Usage: claude-memories-backup
+
+Save ~/.claude/projects/*/memory/ into /srv/backups/claude-memories.tgz.
+Each run replaces the previous backup.
+Restore it with `claude-memories-restore`.
+EOF2
+}
+
+case "${1:-}" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    "") ;;
+    *) die "Unknown argument: $1 (takes none)" ;;
+esac
+
+shopt -s nullglob
+dirs=()
+for d in "${CLAUDE_DIR}"/projects/*/memory; do
+    if [ -n "$(ls -A "$d")" ]; then
+        dirs+=("${d#"${CLAUDE_DIR}"/}")
+    fi
+done
+[ "${#dirs[@]}" -gt 0 ] || die "No Claude memories under ${CLAUDE_DIR}/projects/ — nothing to back up."
+
+mkdir -p "${DEST_DIR}"
+
+# Temp file and rename: an interrupted run keeps the previous backup.
+TMP="$(mktemp "${DEST}.XXXXXX")"
+trap 'rm -f "${TMP}"' EXIT
+tar -czf "${TMP}" -C "${CLAUDE_DIR}" "${dirs[@]}"
+mv -f "${TMP}" "${DEST}"
+trap - EXIT
+chmod 600 "${DEST}"
+
+echo "Saved memories of ${#dirs[@]} project(s) to ${DEST}:"
+for d in "${dirs[@]}"; do
+    d="${d#projects/}"
+    echo "  ${d%/memory}"
+done
+
+# The host-side ssh alias is the hostname.
+cat <<EOF2
+
+To move them to a new VM, run this on your workstation:
+
+    scp $(hostname):${DEST} .
+    scp claude-memories.tgz mpd-<NNN>:${DEST_DIR}/
+
+Then run claude-memories-restore in the new VM.
+EOF2
