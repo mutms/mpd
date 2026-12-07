@@ -161,29 +161,27 @@ On a managed VM the same firewall confines the VM's link to mpdnet:
 Everything else — portal, project HTTPS, databases, extra services —
 sits on the bridge and the sealed subnet.
 
-**`tcp/3389` — RDP, opt-in.** `rdp-start` installs and starts xrdp so a
-sandbox's GNOME desktop can be reached from a device without SSH, such as
-a tablet. It is off after every bootstrap, never enabled for you, and
-`rdp-stop` removes it again. It is the one port protected by the dev
-user's **password** (xrdp authenticates through PAM), not a key.
-`rdp-start` turns SSH password authentication off (once a key is
-installed), so the password works for RDP only. Expose it on a host-only
-network, or on a private network behind a bastion or a zero-trust
-tunnel. Not on the open internet. A managed VM's link does not accept
-it. See "Intentional compromises".
+**Managed-VM doors, opt-in.** On a managed VM only, two tools open a
+door on the gateway address `.1`, reached from the Mac through `wg0`
+and never on the VM's link. A sandbox has neither; the tools refuse to
+run there.
 
-**`tcp/666` — VS Code for the browser, opt-in.** `vscode-start` runs
-`code serve-web` on `127.0.0.1:8666` as the dev user
-(`mpd-vscode-web.service`) and has the apex caddy front it on
-`<NNN>.mpd.test:666`, bound to the gateway `.1` like the portal, so it
-sits behind the subnet firewall and reaches the Mac only through `wg0`.
-Every request needs the connection token (in the URL once, then a
-cookie); the token lives in `~/.config/vscode-serve-web/token`, mode
-0600, and `vscode-start --new-token` replaces it. The port is reachable
-only from the VM and through the gateway, so the token guards against
-other local users and against web pages that probe local ports.
-`vscode-stop` closes the port, disables the unit and deletes the token,
-so old links and cookies stop working.
+- `rdp.vm.<NNN>.mpd.test:3389` — RDP (`rdp-start`), the one port
+  protected by the dev user's **password** (xrdp authenticates through
+  PAM), not a key. `rdp-start` turns SSH password authentication off
+  (once a key is installed), so the password works for RDP only. See
+  "Intentional compromises".
+- `https://vscode.vm.<NNN>.mpd.test/` — VS Code for the browser
+  (`vscode-start`). `code serve-web` runs on `127.0.0.1:8666` in the
+  foreground, as the dev user, behind the apex caddy. Every request needs
+  a token (in the URL once, then a cookie) that guards against other
+  local users and web pages probing local ports. The token is new on
+  every run; Ctrl-C or a closed terminal stops the server, removes the
+  site and ends the token. Started as `ssh -A vscode.vm.<NNN>.mpd.test`
+  (with `~/.ssh/mpd_key`, mpd-virt's ssh config forwards a separate agent
+  holding only that key), the server inherits that agent, so everything in the browser
+  editor, its terminals included, can sign with that key until it stops
+  — see "Agent forwarding and IDE key relays".
 
 **Who is trusted**: the developer. They have full access to everything:
 SSH into the VM, read/write on all source code, admin access to all
@@ -430,9 +428,10 @@ it: `ls -d /tmp/ssh-* /tmp/saf*`.
 
 ### RDP (opt-in, off by default)
 
-`rdp-start` opens `tcp/3389` onto the VM's GNOME desktop for a device
-without SSH, such as a tablet (sandbox VMs; a managed VM's link does
-not accept it). xrdp
+`rdp-start` opens `rdp.vm.<NNN>.mpd.test:3389` onto a managed VM's GNOME
+desktop, for the Mac. xrdp listens on the gateway address `.1` only, so
+it is reached through `wg0` and never on the VM's link; a sandbox has no
+such name and the tool refuses to run. xrdp
 authenticates through PAM, so this endpoint is protected by the dev
 user's Unix **password**. It is the only password-authenticated endpoint
 mpd ever opens, and the reason the tool prompts for one: on an mpd VM
@@ -446,12 +445,12 @@ yet it warns instead of locking you out. (A VM that ran
 `bootstrap/15-secure-ssh.sh` already has the stricter `10-mpd.conf`,
 which also disables root over SSH. The two drop-ins agree and coexist.)
 
-xrdp serves the VM's service certificate (the mpd-signed leaf for the
-zone apex, `<NNN>.mpd.test`). `rdp-start` copies it and its key into
+xrdp serves the VM's service certificate (the mpd-signed leaf that
+names `rdp.vm.<NNN>.mpd.test`). `rdp-start` copies it and its key into
 `/etc/xrdp/` (key `root:xrdp 0640`), because xrdp runs as the `xrdp`
 user and cannot read `/var/lib/mpd/conf/`. Re-run `rdp-start` after
 `mpd --vm-setup` reissues that certificate. A client that trusts the
-mpd CA and connects by that name gets no warning; raw IPs still warn.
+mpd CA and connects by that name gets no warning.
 `rdp-stop` deletes the copy.
 
 `rdp-stop` disables the service and the port, and ends any RDP desktop
@@ -584,7 +583,7 @@ would be unacceptable in production.
 | Behat uses a separate subdomain       | Behat runs on `behat.<project>.<NNN>.mpd.test` (HTTPS, same cert). Its browser is Debian's Chromium, driven by a chromedriver that listens on localhost only. The generated behat config sets `acceptInsecureCerts`, so the sessions work whether or not that Chromium trusts the mpd CA. |
 | Shared data volume                    | The VM and every container see `mpd-data-volume` at `/srv/`. A process in one can read/write data belonging to another. This is the single-volume design: simplicity over isolation.                                                                                                                                                                                                                                                                           |
 | SSH agent forwarding                  | `ssh -A` or an IDE relay lets git on the VM sign with a key held on the laptop. Any process running as the dev user can use it while the connection is open. Optional; see "Agent forwarding and IDE key relays" for the controls.                                                                                                                                                                                                                                                |
-| RDP on `tcp/3389` (`rdp-start`)       | A third open port, and the only one authenticated by a password instead of a key (xrdp has PAM and nothing else). Off unless you run `rdp-start`, removed again by `rdp-stop`. `rdp-start` sets the dev user's password, then turns SSH password authentication off, so that password works for RDP and nothing more. Expose it on a host-only network or behind a bastion / zero-trust tunnel. The desktop behind it has the same full access to `/srv/` as any shell in the VM. |
+| RDP on `rdp.vm.<NNN>:3389` (`rdp-start`) | A third open port, and the only one authenticated by a password instead of a key (xrdp has PAM and nothing else). Managed VMs only, reached through the gateway. Off unless you run `rdp-start`, removed again by `rdp-stop`. `rdp-start` sets the dev user's password, then turns SSH password authentication off, so that password works for RDP and nothing more. The desktop behind it has the same full access to `/srv/` as any shell in the VM. |
 | Dev database credentials              | User, password and database name all equal the project name. Superuser passwords are `postgres`/`root`. See "Database credentials" above.                                                                                                                                                                                                                                                                                                                                         |
 
 ## Design decisions

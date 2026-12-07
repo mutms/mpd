@@ -78,7 +78,7 @@ resolves and trusts `*.<NNN>.mpd.test`, for every VM at once. Details in
 A **sandbox has no host side**: open the browser inside the VM and go to
 `https://<NNN>.mpd.test/`.
 
-## The VM's desktop, and reaching it from a tablet
+## The VM's desktop, and reaching it over RDP
 
 An mpd VM boots headless. The desktop is there for the times a browser
 has to run *inside* the VM — watching a Behat run (`behat --profile=headed`), or a GUI you
@@ -97,10 +97,10 @@ gnome-start      # switch to the desktop now, and at every reboot
 gnome-stop       # back to headless, now and at every reboot
 ```
 
-**From an iPad or another device without SSH (sandbox VMs):**
+**Over RDP, from the Mac (managed VMs only):**
 
 ```bash
-rdp-start        # installs xrdp, sets a login password if none, opens tcp/3389
+rdp-start        # installs xrdp, sets a login password if none, opens rdp.vm.<NNN>.mpd.test:3389
 rdp-stop         # closes it again, now and at boot
 ```
 
@@ -109,40 +109,39 @@ authenticates through PAM, and the dev user of an mpd VM normally has no
 password at all (SSH is pubkey-only, sudo is NOPASSWD). Once a password is
 set it never asks again — change it with `passwd`. Having set it, the
 tool turns SSH password authentication off — with a key already installed
-— so the password buys RDP and nothing else. Connect to `<vm-ip>:3389` as
-your usual username; the client will warn once about xrdp's self-signed
-certificate.
+— so the password buys RDP and nothing else. Connect to
+`rdp.vm.<NNN>.mpd.test:3389` as your usual username. xrdp listens only on
+the VM's gateway address `10.163.<NNN>.1`, so the Mac reaches it through
+the mpd-virt gateway and nothing on any other network does. The
+certificate names that host and is signed by the mpd CA, so a Mac that
+trusts the CA shows no warning.
 
-**From an iPad.** Microsoft's Remote Desktop client (the "Windows App" on
-the App Store) connects to `<vm-ip>:3389` and works well:
+A sandbox has no RDP: `rdp-start` refuses there. Use its own desktop.
+
+**Client tips.** Microsoft's Remote Desktop client (the "Windows App")
+works well:
 
 - Turn on **touch mode** in the in-session toolbar — a tap clicks where
   you touch, tap-and-hold is a right click, two fingers scroll. Without
   it your finger drives a trackpad instead, which is what people mean
   when they say the mouse feels wrong.
 - **Set a screen size** in the connection's settings rather than
-  accepting the tablet's native resolution. xorgxrdp creates whatever
+  accepting the display's native resolution. xorgxrdp creates whatever
   mode the client asks for, so the desktop arrives at a size you can
   actually use.
-- A **keyboard with a trackpad** turns it into a workstation. GNOME is
-  built around a pointer and behaves like itself once it has one.
 - **Sessions survive disconnection.** xrdp reattaches to the existing X
-  server, so the tablet can sleep or change network and you come back to
+  server, so the Mac can sleep or change network and you come back to
   the same desktop. To end one, log out inside GNOME — closing the app
   only detaches.
-
-A managed VM's network interface accepts only SSH from the Mac, so this
-is a sandbox feature.
 
 Two things to know:
 
 - **Log out of the console first.** GNOME does not run twice for the same
   user, so a session on the VM's console and an RDP session collide.
   `gnome-stop` is the tidy way.
-- **This is the one mpd port held by a password**, not a key. Reach it
-  over a host-only network, or a private network fronted by a bastion
-  or a zero-trust tunnel — and run `rdp-stop` when you are
-  done. [security.md](security.md) has the full reasoning.
+- **This is the one mpd port held by a password**, not a key. Run
+  `rdp-stop` when you are done. [security.md](security.md) has the full
+  reasoning.
 
 ## First project — Moodle
 
@@ -935,12 +934,12 @@ mpd --help                       # full flag reference
 ```
 
 VM-side tools, not `mpd` verbs — they act on the VM itself, not on a
-project (see "The VM's desktop, and reaching it from a tablet"):
+project (see "The VM's desktop, and reaching it over RDP"):
 
 ```bash
 gnome-start / gnome-stop         # desktop on / off, persistent across reboots
-rdp-start / rdp-stop             # open / close RDP on tcp/3389 (opt-in, password-authenticated)
-vscode-start / vscode-stop       # VS Code in the browser at https://<NNN>.mpd.test:666/ (opt-in, token-authenticated)
+rdp-start / rdp-stop             # open / close RDP on rdp.vm.<NNN>.mpd.test:3389 (managed VMs, password-authenticated)
+vscode-start                     # VS Code in the browser at https://vscode.vm.<NNN>.mpd.test/ until Ctrl-C (managed VMs)
 claude-install                   # Claude Code on the VM
 doc2md <file>...                 # docx, odt, xlsx, pdf, ... to Markdown next to the input
 office-install                   # LibreOffice for the desktop and doc2md's old formats (doc, xls, ods)

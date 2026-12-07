@@ -35,7 +35,7 @@ VM mpd-<NNN>  (managed)
   │    10.163.<NNN>.1   dnsmasq   :53  — DNS for *.test (also on .2 and loopback)
   │                     caddy     :80  — redirect to :443
   │                     caddy     :443 — the zone apex only (the portal)
-  │                     caddy     :666 — VS Code for the browser (opt-in, vscode-start)
+  │                     xrdp      :3389 — rdp.vm.<NNN> (managed, opt-in, rdp-start)
   │    10.163.<NNN>.2   mpd-caddy :443 — every project vhost
   │                     mpd-caddy :80  — plain-HTTP vhosts (only exttests)
   │
@@ -87,11 +87,10 @@ A sandbox VM gets no `wg0`; `mpd --vm-setup` only enables IPv4 forwarding
 
 The other way is to move the browser instead: run Chromium in the VM's
 desktop, where `.test` resolves through the VM's dnsmasq and the mpd CA is
-already trusted. That is how a sandbox VM is used, locally or over RDP
-(`rdp-start`). RDP is the one mpd door authenticated by a password rather
-than a key, so reach it over a private network or a tunnel, never the open
-internet, and close it with `rdp-stop`. See [`security.md`](security.md)
-and [`usage.md`](usage.md#the-vms-desktop-and-reaching-it-from-a-tablet).
+already trusted. That is how a sandbox VM is used. A managed VM can also
+show its desktop on the Mac over RDP (`rdp-start`), at
+`rdp.vm.<NNN>.mpd.test`; see the managed-VM doors below and
+[`usage.md`](usage.md#the-vms-desktop-and-reaching-it-over-rdp).
 
 ## The container-subnet firewall
 
@@ -146,6 +145,7 @@ composes them all):
 | `<name>.svc.<NNN>.mpd.test`   | `.100–.199` — an extra service container (direct) |
 | `<name>.caddy.<NNN>.mpd.test` | `.2` — a TLS service's HTTPS frontdoor        |
 | `vm.<NNN>.mpd.test`           | the VM's own address (diagnostic — see below) |
+| `vscode.vm.<NNN>.mpd.test`, `rdp.vm.<NNN>.mpd.test` | `.1` — managed-VM doors (see below) |
 
 (`svc` and `vm` are reserved project names so a project can never shadow
 these records.)
@@ -316,6 +316,19 @@ managed VM its `mpdnet` address; "vm" is a reserved project name for
 this). It is read live off the interface on every reconcile
 (`vm.PrimaryIP()`, never recorded) and skipped while the VM has no address.
 Querying it through a resolver shows which VM's dnsmasq answered.
+
+## Managed-VM doors: `vscode.vm` and `rdp.vm`
+
+On a managed VM only, the block also carries `vscode.vm.<NNN>.mpd.test`
+and `rdp.vm.<NNN>.mpd.test` → `.1`, and the service certificate names
+both. They are opt-in doors for the Mac: `vscode-start` serves VS Code
+for the browser there on 443 through the apex caddy (a site file in
+`/etc/caddy/conf.d/`, which the generated Caddyfile imports), and
+`rdp-start` binds xrdp to `.1:3389`. Both arrive through `wg0`, which the
+firewall accepts; nothing listens for them on the VM's link. A sandbox
+publishes neither name, and both tools refuse to run when it does not
+resolve. sshd also answers on `.1`, so `ssh vscode.vm.<NNN>.mpd.test`
+reaches the VM through the tunnel.
 
 ## SSH access
 

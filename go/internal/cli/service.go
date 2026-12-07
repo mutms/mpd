@@ -256,13 +256,27 @@ func ServiceDNSRecords(n net.Net) []dnsmasq.Record {
 	return records
 }
 
+// GatewayDoorRecords points the managed-VM door names at the gateway
+// address. A sandbox gets none, so its tools refuse to open the doors.
+func GatewayDoorRecords(n net.Net, managed bool) []dnsmasq.Record {
+	if !managed {
+		return nil
+	}
+	return []dnsmasq.Record{{IP: n.Gateway(), Names: n.GatewayDoors()}}
+}
+
 // PublishDNS recomputes every DNS record from state and rewrites the
 // /etc/hosts block if it changed. Every mutation path ends with this
 // call, so nothing has to remember which record it touched. The VM's
 // LAN address is read live in case the network changed.
 func PublishDNS(ctx context.Context, out io.Writer, dns dnsmasq.Manager,
 	n net.Net, verbose bool) error {
-	return dns.Reconcile(ctx, out, ServiceDNSRecords(n), vm.PrimaryIP(), verbose)
+	_, managed, err := vm.ReadGWConfig()
+	if err != nil {
+		return err
+	}
+	records := append(ServiceDNSRecords(n), GatewayDoorRecords(n, managed)...)
+	return dns.Reconcile(ctx, out, records, vm.PrimaryIP(), verbose)
 }
 
 func unknownService(name string) error {

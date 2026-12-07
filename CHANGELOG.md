@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `doc2md` document to Markdown converter.
 - `office-install` for LibreOffice.
 - `MPD_DB_LOCALE` for the PostgreSQL database locale.
+- `vscode-start` for VS Code in the browser, managed VMs only.
+
+### Changed
+
+- RDP is managed VMs only, at `rdp.vm.<NNN>.mpd.test`.
 
 ## v0.2.0
 

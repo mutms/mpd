@@ -187,6 +187,16 @@ func (n Net) DB(name string) string { return n.Host(name + ".db") }
 // name for this reason.)
 func (n Net) VMServiceRecord() string { return n.Host("vm") }
 
+// VSCodeHost names the browser VS Code door of a managed VM: "vscode.vm.<zone>".
+func (n Net) VSCodeHost() string { return n.Host("vscode.vm") }
+
+// RDPHost names the RDP door of a managed VM: "rdp.vm.<zone>".
+func (n Net) RDPHost() string { return n.Host("rdp.vm") }
+
+// GatewayDoors lists the names a managed VM serves on its gateway address
+// for the Mac only. Sandboxes publish none; see docs/security.md.
+func (n Net) GatewayDoors() []string { return []string{n.VSCodeHost(), n.RDPHost()} }
+
 // IsInZone reports whether name is this VM's zone apex or a name beneath
 // it — i.e. something mpd may issue a certificate and a DNS record for.
 // A name in another VM's zone is not, which is what stops a stray URL

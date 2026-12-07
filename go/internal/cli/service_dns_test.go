@@ -37,3 +37,21 @@ func TestServiceDNSRecordsTLS(t *testing.T) {
 		t.Error("plain-HTTP service must not get a .caddy record")
 	}
 }
+
+// The managed-VM doors resolve to the gateway; a sandbox publishes none.
+func TestGatewayDoorRecords(t *testing.T) {
+	n, err := net.New(222)
+	if err != nil {
+		t.Fatalf("net.New: %v", err)
+	}
+	if got := GatewayDoorRecords(n, false); len(got) != 0 {
+		t.Errorf("sandbox got door records: %+v", got)
+	}
+	got := GatewayDoorRecords(n, true)
+	if len(got) != 1 || got[0].IP != "10.163.222.1" ||
+		len(got[0].Names) != 2 ||
+		got[0].Names[0] != "vscode.vm.222.mpd.test" ||
+		got[0].Names[1] != "rdp.vm.222.mpd.test" {
+		t.Errorf("managed door records wrong: %+v", got)
+	}
+}

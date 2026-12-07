@@ -384,9 +384,16 @@ func setupCertificates(ctx context.Context, out io.Writer, n net.Net) (certState
 
 	// SAN drift: the zone changes when the VM's ID does, and a cert for
 	// the old zone still verifies against the CA — only hostname
-	// verification would catch it. Just the apex: the portal is the only
-	// TLS the VM's own caddy terminates.
+	// verification would catch it. The apex comes first: VM tools read
+	// the zone from the first name.
 	sans := []string{n.Zone()}
+	_, managed, err := vm.ReadGWConfig()
+	if err != nil {
+		return certState{}, err
+	}
+	if managed {
+		sans = append(sans, n.GatewayDoors()...)
+	}
 	signature := strings.Join(sans, "\n")
 	sansChanged := readTrimmed(sansPath) != signature
 

@@ -65,7 +65,8 @@ ended="$(end_rdp_sessions)"
 ok "ended ${ended} session(s); unsaved work in them is lost"
 
 step "colord polkit rule"
-if [ -f "${POLKIT_RULE}" ]; then
+# rules.d is root:polkitd 0750; only sudo can see into it.
+if sudo test -f "${POLKIT_RULE}"; then
     sudo rm -f "${POLKIT_RULE}"
     ok "removed ${POLKIT_RULE}"
 else

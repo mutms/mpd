@@ -105,10 +105,11 @@ but GNOME is installed and toggleable — `gnome-start` brings the desktop up
 (and pins it as the boot target until you flip back), `gnome-stop` returns to
 headless. Useful for an occasional in-VM Firefox session or GUI debugging. Provisioning
 installs a minimal one on every VM — GNOME Shell, GDM, Chromium, nothing
-else. `rdp-start` / `rdp-stop` then
-open and close an RDP port onto that desktop, for a device without an
-SSH client (a tablet). RDP is the one
-mpd port authenticated by a password rather than a key; see
+else. On a managed VM, `rdp-start` / `rdp-stop` then
+open and close RDP onto that desktop at `rdp.vm.<NNN>.mpd.test`, for the
+Mac only, and `vscode-start` serves VS Code for the browser at
+`vscode.vm.<NNN>.mpd.test` until Ctrl-C. A sandbox gets neither. RDP is
+the one mpd port authenticated by a password rather than a key; see
 `docs/security.md`.
 
 **Timing expectations:** first-time VM bootstrap 5–15 min (image download,
@@ -123,6 +124,7 @@ time, seconds on re-runs; VM resume from suspend, seconds.
 VM tools under `assets/vm/bin/`: `claude-install`, `doc2md` (documents to
 Markdown) with the opt-in LibreOffice `office-install`,
 `gnome-start`/`gnome-stop`, `rdp-start`/`rdp-stop`, `vscode-install`,
+`vscode-start`,
 `goland-archive-app`/`goland-install-app` — seed a Toolbox GoLand into new
 VMs as a tarball instead of re-downloading it), `bootstrap/`
 (VM bring-up steps), `setup/` (the in-VM sandbox script), `docs/`.

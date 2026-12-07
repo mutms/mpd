@@ -1,11 +1,8 @@
 #!/bin/bash
-# rdp-start — open an RDP door into this VM's GNOME desktop, for devices
-# that cannot hold an SSH tunnel or the WireGuard overlay. Idempotent;
-# `rdp-stop` closes it again.
-#
-# This is the one mpd port authenticated by a password — see
-# docs/security.md. Expose it on a private network only, never straight
-# at the internet.
+# rdp-start — open an RDP door into a managed VM's GNOME desktop, at
+# rdp.vm.<NNN>.mpd.test, reachable only through the mpd-virt gateway.
+# Idempotent; `rdp-stop` closes it again. Password-authenticated, see
+# docs/security.md.
 set -euo pipefail
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -23,9 +20,10 @@ usage() {
     cat <<'EOF'
 Usage: rdp-start
 
-Install and start xrdp. If you have no login password yet, set one:
-RDP asks for it. To change it later, run `passwd`.
-Close the port again with `rdp-stop`.
+Install and start xrdp on rdp.vm.<NNN>.mpd.test:3389. Only managed VMs
+have this name; you reach it from the Mac, through the mpd-virt gateway.
+If you have no login password yet, set one: RDP asks for it. To change
+it later, run `passwd`. Close the port again with `rdp-stop`.
 EOF
 }
 
@@ -54,6 +52,21 @@ end_rdp_sessions() {
     done
     echo "$n"
 }
+
+# The door name exists only on managed VMs. A sandbox has its own
+# desktop and no RDP.
+step "Managed VM check"
+SVC_CERT=/var/lib/mpd/conf/service/cert.pem
+SVC_KEY=/var/lib/mpd/conf/service/key.pem
+[ -r "${SVC_CERT}" ] || die "No mpd service certificate. Run 'mpd --vm-setup' first."
+SANS="$(openssl x509 -in "${SVC_CERT}" -noout -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^,]*' | cut -d: -f2)"
+ZONE="$(printf '%s\n' "${SANS}" | head -n1)"
+RDP_HOST="rdp.vm.${ZONE}"
+RDP_IP="$(getent ahostsv4 "${RDP_HOST}" | awk 'NR == 1 {print $1}')"
+[ -n "${RDP_IP}" ] || die "${RDP_HOST} does not resolve. RDP is for managed VMs only; on a sandbox, use its own desktop. On a managed VM, run 'mpd --vm-setup'."
+printf '%s\n' "${SANS}" | grep -qx "${RDP_HOST}" \
+    || die "The service certificate does not name ${RDP_HOST}. Run 'mpd --vm-setup'."
+ok "${RDP_HOST} on ${RDP_IP}"
 
 step "Desktop check"
 if ! command -v gnome-session >/dev/null 2>&1; then
@@ -183,18 +196,13 @@ else
     warn "install your key, then re-run rdp-start to close that off"
 fi
 
-# Serve the VM's mpd-signed certificate for its zone apex, so a client
-# that trusts the mpd CA connects by name without a warning. xrdp reads
-# it per connection: never restart xrdp here, it orphans live sessions.
+# Serve the VM's mpd-signed certificate, which names RDP_HOST, so a client
+# that trusts the mpd CA connects without a warning. xrdp reads it per
+# connection: never restart xrdp for it, a restart orphans live sessions.
 step "TLS certificate"
-SVC_CERT=/var/lib/mpd/conf/service/cert.pem
-SVC_KEY=/var/lib/mpd/conf/service/key.pem
 RDP_CERT=/etc/xrdp/mpd-cert.pem
 RDP_KEY=/etc/xrdp/mpd-key.pem
-RDP_HOST=""
 if [ -r "${SVC_CERT}" ] && [ -r "${SVC_KEY}" ]; then
-    RDP_HOST="$(openssl x509 -in "${SVC_CERT}" -noout -ext subjectAltName 2>/dev/null \
-        | grep -o 'DNS:[^,]*' | head -n1 | cut -d: -f2)"
     if ! sudo cmp -s "${SVC_CERT}" "${RDP_CERT}" || ! sudo cmp -s "${SVC_KEY}" "${RDP_KEY}"; then
         sudo install -m 644 -o root -g root "${SVC_CERT}" "${RDP_CERT}"
         sudo install -m 640 -o root -g xrdp "${SVC_KEY}" "${RDP_KEY}"
@@ -204,10 +212,35 @@ if [ -r "${SVC_CERT}" ] && [ -r "${SVC_KEY}" ]; then
         sudo sed -i -e "s|^certificate=.*|certificate=${RDP_CERT}|" \
             -e "s|^key_file=.*|key_file=${RDP_KEY}|" /etc/xrdp/xrdp.ini
     fi
-    ok "${RDP_CERT} for ${RDP_HOST:-the VM zone}"
+    ok "${RDP_CERT} for ${RDP_HOST}"
 else
-    warn "no mpd service certificate — run 'mpd --vm-setup'; xrdp keeps the snakeoil cert"
+    warn "no mpd service key — run 'mpd --vm-setup'; xrdp keeps the snakeoil cert"
 fi
+
+# Gateway address only: never the VM's link, never a LAN. The bridge
+# address appears at boot, so xrdp waits for it and retries.
+step "Listen address"
+RESTART_XRDP=0
+LISTEN="port=tcp://${RDP_IP}:${RDP_PORT}"
+if ! grep -qx "${LISTEN}" /etc/xrdp/xrdp.ini; then
+    sudo sed -i "0,/^port=/s|^port=.*|${LISTEN}|" /etc/xrdp/xrdp.ini
+    RESTART_XRDP=1
+fi
+XRDP_DROPIN=/etc/systemd/system/xrdp.service.d/mpd.conf
+XRDP_DROPIN_BODY="# Managed by mpd rdp-start.
+[Unit]
+After=mpd-bridge.service
+StartLimitIntervalSec=0
+
+[Service]
+Restart=on-failure
+RestartSec=2s"
+if [ "$(cat "${XRDP_DROPIN}" 2>/dev/null)" != "${XRDP_DROPIN_BODY}" ]; then
+    sudo install -d -m 755 "$(dirname "${XRDP_DROPIN}")"
+    printf '%s\n' "${XRDP_DROPIN_BODY}" | sudo tee "${XRDP_DROPIN}" >/dev/null
+    sudo systemctl daemon-reload
+fi
+ok "${RDP_IP}:${RDP_PORT} only"
 
 step "xrdp service"
 if ! systemctl is-active --quiet xrdp-sesman; then
@@ -215,27 +248,25 @@ if ! systemctl is-active --quiet xrdp-sesman; then
     [ "${ended}" = 0 ] || ok "ended ${ended} leftover RDP desktop(s)"
 fi
 sudo systemctl enable --now xrdp >/dev/null 2>&1
+# A changed listen address needs a restart, which ends open RDP desktops.
+if [ "${RESTART_XRDP}" = 1 ] && systemctl is-active --quiet xrdp; then
+    sudo systemctl restart xrdp
+fi
 sudo systemctl is-active --quiet xrdp || die "xrdp did not start — inspect: systemctl status xrdp; journalctl -u xrdp"
 ok "xrdp running and enabled at boot"
-
-addrs="$(ip -4 -o addr show scope global 2>/dev/null | awk '{split($4, a, "/"); print a[1]}')"
 
 cat <<EOF
 
 ================================================================
-  RDP open on tcp/${RDP_PORT}
+  RDP open on ${RDP_HOST}:${RDP_PORT}
 ================================================================
 
-$(if [ -n "${RDP_HOST}" ]; then
-    printf 'Connect as %s, with your login password, to:\n\n    %s:%s\n\n' "${RDP_USER}" "${RDP_HOST}" "${RDP_PORT}"
-    printf 'The certificate is signed by the mpd CA. A client that trusts that CA\n'
-    printf 'and resolves %s (the Mac, through the gateway) shows no warning.\n' "${RDP_HOST}"
-    printf 'Raw addresses also work, but the client warns about the name:\n\n'
-else
-    printf 'Connect to any of these, as %s, with your login password:\n' "${RDP_USER}"
-fi)
+Connect from the Mac as ${RDP_USER}, with your login password, to:
 
-$(for a in ${addrs}; do printf '    %s:%s\n' "${a}" "${RDP_PORT}"; done)
+    ${RDP_HOST}:${RDP_PORT}
+
+The certificate is signed by the mpd CA, so a client that trusts that
+CA shows no warning.
 
 Notes:
 
@@ -243,7 +274,5 @@ Notes:
     console while using RDP — 'gnome-stop' is the tidy way.
   - Session will not start? Look at /var/log/xrdp-sesman.log and
     ~/.xorgxrdp.10.log, in that order.
-  - This port is password-authenticated, unlike everything else mpd
-    opens. Reach it over a private network, a bastion or a zero-trust
-    tunnel, and run 'rdp-stop' when you no longer need it.
+  - Run 'rdp-stop' when you no longer need it.
 EOF

@@ -156,6 +156,24 @@ already `closing` ignores `loginctl terminate-session`; it needs
 `loginctl kill-session`. Do not restart xrdp to apply config: it reads
 `xrdp.ini` and the certificate on every new connection.
 
+## `https://vscode.vm.<NNN>.mpd.test/` shows a blank page
+
+**Symptoms.** The browser opens the VS Code address without a
+certificate warning, but the page is empty. curl reports `200` with no
+body.
+
+**Cause.** `vscode-start` is not running. The service certificate names
+`vscode.vm.<NNN>.mpd.test`, so the apex caddy completes TLS for it even
+with no site for that name, and caddy answers an unrouted request with
+an empty 200.
+
+**Diagnose.** `ls /etc/caddy/conf.d/` has no `vscode-web.caddy`, and
+nothing listens on `127.0.0.1:8666` (`ss -ltn 'sport = :8666'`).
+
+**Fix.** Run `ssh vscode.vm.<NNN>.mpd.test` on the Mac and open the link it prints.
+The same blank 200 answers `https://rdp.vm.<NNN>.mpd.test/`; RDP is on
+port 3389, not HTTPS.
+
 ## A freshly published `*.mpd.test` URL is "host not found" for minutes, then resolves on its own
 
 **Symptoms.** You open `https://<project>.<NNN>.mpd.test/` right after
