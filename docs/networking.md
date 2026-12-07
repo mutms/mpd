@@ -328,7 +328,8 @@ for the browser there on 443 through the apex caddy (a site file in
 firewall accepts; nothing listens for them on the VM's link. A sandbox
 publishes neither name, and both tools refuse to run when it does not
 resolve. sshd also answers on `.1`, so `ssh vscode.vm.<NNN>.mpd.test`
-reaches the VM through the tunnel.
+reaches the VM through the tunnel; mpd-virt's ssh config shortens it to
+`ssh vscode.vm.<NNN>`.
 
 ## SSH access
 

@@ -170,7 +170,7 @@ an empty 200.
 **Diagnose.** `ls /etc/caddy/conf.d/` has no `vscode-web.caddy`, and
 nothing listens on `127.0.0.1:8666` (`ss -ltn 'sport = :8666'`).
 
-**Fix.** Run `ssh vscode.vm.<NNN>.mpd.test` on the Mac and open the link it prints.
+**Fix.** Run `ssh vscode.vm.<NNN>` on the Mac and open the link it prints.
 The same blank 200 answers `https://rdp.vm.<NNN>.mpd.test/`; RDP is on
 port 3389, not HTTPS.
 

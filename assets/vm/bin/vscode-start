@@ -20,8 +20,8 @@ the terminal, to stop it. The next start makes a new token.
 
 From the Mac, mpd-virt's ssh config starts it for you:
 
-    ssh vscode.vm.<NNN>.mpd.test      without a key on the VM
-    ssh -A vscode.vm.<NNN>.mpd.test   with your SSH agent, for git
+    ssh vscode.vm.<NNN>      without a key on the VM
+    ssh -A vscode.vm.<NNN>   with your SSH agent, for git
 EOF
 }
 

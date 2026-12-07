@@ -177,7 +177,7 @@ run there.
   a token (in the URL once, then a cookie) that guards against other
   local users and web pages probing local ports. The token is new on
   every run; Ctrl-C or a closed terminal stops the server, removes the
-  site and ends the token. Started as `ssh -A vscode.vm.<NNN>.mpd.test`
+  site and ends the token. Started as `ssh -A vscode.vm.<NNN>`
   (with `~/.ssh/mpd_key`, mpd-virt's ssh config forwards a separate agent
   holding only that key), the server inherits that agent, so everything in the browser
   editor, its terminals included, can sign with that key until it stops
