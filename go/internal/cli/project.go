@@ -171,16 +171,19 @@ func waitForURL(ctx context.Context, out io.Writer, url string) {
 		return resp.StatusCode < 500
 	}
 
-	if probe() {
-		return
-	}
-	fmt.Fprintf(out, "  Waiting for %s to answer…\n", url)
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		time.Sleep(500 * time.Millisecond)
+	// Caddy usually picks the vhost up within a second; say nothing until
+	// the wait is noticeable.
+	start := time.Now()
+	told := false
+	for time.Since(start) < 30*time.Second {
 		if probe() {
 			return
 		}
+		if !told && time.Since(start) >= 3*time.Second {
+			fmt.Fprintf(out, "  Waiting for %s to answer…\n", url)
+			told = true
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
 	fmt.Fprintf(out, "  Warning: %s did not answer within 30s. Last result: %s\n", url, last)
 }
