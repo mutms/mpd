@@ -111,8 +111,8 @@ mpd-gw (mpd-virt's gateway container) — the VM's only way out: WireGuard
   │  endpoint on mpdnet, NAT out (internet, LAN), DNS for mpd.test
   │
 VM (Debian Trixie, mpd-<NNN>)
-  │  link (mpdnet): accepts SSH from the Mac and mDNS only; sends only
-  │                 WireGuard to mpd-gw and mDNS
+  │  link (mpdnet): accepts SSH from the Mac only; sends only
+  │                 WireGuard to mpd-gw
   │  wg0 → mpd-gw: all of the VM's own traffic, and the Mac's into the subnet
   │
   │  mpdbr0 bridge — two VM addresses
@@ -152,10 +152,10 @@ affected. The Mac reaches the subnet through mpd-gw and `wg0`.
 On a managed VM the same firewall confines the VM's link to mpdnet:
 
 - **in:** `tcp/22` from the Mac's mpdnet address (`10.161.0.1`) only —
-  pubkey-only, root login disabled — and `udp/5353` (mDNS: avahi answers
-  `mpd-<NNN>.local` with the hostname and IP, nothing else; LLMNR is
-  switched off by `mpd --vm-setup`).
-- **out:** WireGuard to mpd-gw (`10.161.254.1:51820`) and mDNS.
+  pubkey-only, root login disabled. The VM runs no mDNS responder, and
+  LLMNR is switched off by `mpd --vm-setup`; the Mac learns the VM's
+  address from Apple's container DNS (`mpd-<NNN>.mpdvm.test`).
+- **out:** WireGuard to mpd-gw (`10.161.254.1:51820`).
   Everything else leaves through `wg0`.
 
 Everything else — portal, project HTTPS, databases, extra services —

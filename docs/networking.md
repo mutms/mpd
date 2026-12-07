@@ -12,14 +12,19 @@ mpd runs in two modes:
   `setup/mpd-sandbox-setup.sh`. No `gw.json`, no tunnel; you use it from
   its own desktop.
 
-The host side (the gateway container, the Mac's route and resolver, CA
+The host side (the gateway container, the Mac's route and resolvers, CA
 trust) belongs to mpd-virt; this document covers the VM.
+
+The Mac finds a managed VM's SSH address by name, `mpd-<NNN>.mpdvm.test`,
+through Apple's container DNS; mpd-virt sets the domain up. The VM runs
+no mDNS responder, and a sandbox VM has no published name at all.
 
 ## Topology
 
 ```text
 Mac
   │  route 10.163.0.0/16 via 10.160.254.1, /etc/resolver/mpd.test → 10.160.254.1
+  │  mpd-<NNN>.mpdvm.test → the VM's mpdnet address (Apple container DNS)
   │
 mpd-gw  (mpd-virt's gateway container)
   │  mpdgw 10.160.254.1   NAT out (internet, LAN); DNS for the Mac
@@ -28,7 +33,7 @@ mpd-gw  (mpd-virt's gateway container)
   │                       LAN names from `mpd-virt gw server add`
   │
 VM mpd-<NNN>  (managed)
-  │  link on mpdnet 10.161.0.0/16: ssh from the Mac (.0.1), mDNS, WireGuard to .254.1
+  │  link on mpdnet 10.161.0.0/16: ssh from the Mac (.0.1), WireGuard to .254.1
   │  wg0 10.162.0.<NNN>: every other packet, both ways
   │
   │  Static bridge mpdbr0
@@ -107,8 +112,8 @@ own (`inet mpd_firewall`, so netavark never flushes it):
   default `10.88.0.0/16`, any network a script creates, any published port.
 - **managed VMs only**, input and output on the VM's link to mpdnet — any
   interface but `lo`, `wg0` and the bridges, since its name is the
-  runtime's: in, only ssh from the Mac (`10.161.0.1`), mDNS and ICMP; out,
-  only WireGuard to `10.161.254.1`, mDNS and ICMP. Everything else goes
+  runtime's: in, only ssh from the Mac (`10.161.0.1`) and ICMP; out,
+  only WireGuard to `10.161.254.1` and ICMP. Everything else goes
   through `wg0`.
 
 Established traffic and the container→internet masquerade are untouched.

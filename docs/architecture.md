@@ -712,7 +712,7 @@ Wipe contract:
   several VMs at once. A **sandbox VM** has no tunnel and is used from its
   own desktop. An in-VM nft firewall lets only the bridge and `wg0` route
   into the subnet; on a managed VM it also confines the VM's link to ssh from the
-  Mac, mDNS and the tunnel.
+  Mac and the tunnel.
 - Addressing is per-VM: `<NNN>` is the VM's id (from its hostname
   `mpd-<NNN>`), used as both the
   third octet of the subnet and the first label of the DNS zone, so

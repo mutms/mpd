@@ -118,11 +118,9 @@ AGENT_PKGS=(
     rsync screen socat strace time tmux unzip whois zip
 )
 
-# avahi-daemon advertises <hostname>.local over mDNS, which is how
-# `ssh mpd-<NNN>` finds the VM; qemu-guest-agent shows a sandbox VM's
-# address in hypervisors that ask.
+# qemu-guest-agent shows a sandbox VM's address in hypervisors that ask.
 GUEST_PKGS=(
-    avahi-daemon qemu-guest-agent
+    qemu-guest-agent
 )
 
 # A minimal GNOME desktop and Chromium. Every VM gets them: AI agents use
@@ -185,25 +183,10 @@ else
     fi
 fi
 
-# Enable always (symlinks only, works in an OCI build); start only when
-# systemd is PID 1. Not fatal: without mDNS, reach the VM by its address.
+# Start only when systemd is PID 1, so this also works in an OCI build.
 step "Guest integration services"
 systemd_running=0
 [ -d /run/systemd/system ] && systemd_running=1
-
-if sudo systemctl enable avahi-daemon >/dev/null 2>&1; then
-    if [ "${systemd_running}" = 1 ]; then
-        if sudo systemctl start avahi-daemon >/dev/null 2>&1; then
-            ok "avahi-daemon active ($(hostname -s).local over mDNS)"
-        else
-            warn "avahi-daemon enabled but did not start — inspect: systemctl status avahi-daemon"
-        fi
-    else
-        ok "avahi-daemon enabled (systemd not running here — starts on boot)"
-    fi
-else
-    warn "avahi-daemon could not be enabled — mDNS discovery unavailable"
-fi
 
 # qemu-guest-agent allows some hypervisors to show VM ip.
 if [ "${systemd_running}" = 1 ] && [ -e /dev/virtio-ports/org.qemu.guest_agent.0 ]; then
