@@ -16,7 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Zitadel is one container with its database `svc_zitadel` in the shared mpd PostgreSQL,
+  pod services are gone; existing VMs with Zitadel need to be recreated.
 - RDP is managed VMs only, at `rdp.vm.<NNN>.mpd.test`.
+
+### Fixed
+
+- A new service could miss its HTTPS frontdoor until the next mpd-caddy reload.
+- Zitadel failed its first start because it could not write its admin token.
+- `zitadel-admin` found no token in a new Zitadel instance.
 
 ## v0.2.0
 

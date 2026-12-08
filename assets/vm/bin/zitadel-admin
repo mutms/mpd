@@ -21,7 +21,7 @@
 # See docs/services/zitadel.md.
 set -euo pipefail
 
-CONTAINER=mpd-svc-zitadel-server
+CONTAINER=mpd-svc-zitadel
 PATFILE=/srv/meta/zitadel/pat
 
 if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
@@ -40,7 +40,10 @@ token() {
         tr -d '\n' < "$PATFILE"
         return
     fi
-    sudo podman exec "$CONTAINER" cat /pat/zitadel.pat 2>/dev/null | tr -d '\n'
+    # The image has no shell tools, read the token from its volume instead.
+    local volume
+    volume="$(sudo podman volume inspect mpd-svc-zitadel-pat --format '{{.Mountpoint}}' 2>/dev/null)" || return 0
+    sudo cat "$volume/zitadel.pat" 2>/dev/null | tr -d '\n'
 }
 
 api() {

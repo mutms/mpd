@@ -38,8 +38,14 @@ CADDY_PID=$!
 
 # Watcher: rebuild on any change inside /srv/meta/.
 mkdir -p "$META_DIR"
-inotifywait -m -r -e close_write,delete,moved_to,moved_from "$META_DIR" 2>/dev/null \
+# A new directory is watched only after it exists, files written into it
+# right away can be missed, so the creation of the directory alone triggers
+# a rebuild too. Created files are reported again when written or moved.
+inotifywait -m -r -e close_write,delete,moved_to,moved_from,create "$META_DIR" 2>/dev/null \
     | while read -r path event file; do
+        if [[ "$event" == CREATE ]]; then
+            continue
+        fi
         # Coalesce bursts: a project create touches several files.
         sleep 0.5
         if regenerate; then

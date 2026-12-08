@@ -793,8 +793,8 @@ published from the registry in advance, install state aside:
   uninstall.
 - `adminer` — `.102`, `http://adminer.svc.<NNN>.mpd.test:8080/`.
 - `zitadel` — `.104`, HTTPS at `https://zitadel.caddy.<NNN>.mpd.test/`. A
-  test SAML/OIDC identity provider (Go): a pod of
-  the zitadel server plus PostgreSQL, the first `FrontdoorH2C` service (its
+  test SAML/OIDC identity provider (Go), its database `svc_zitadel` in the
+  shared mpd PostgreSQL, the first `FrontdoorH2C` service (its
   gRPC needs HTTP/2, so the frontdoor reaches it over h2c). Admin password
   from `MPD_ZITADEL_ADMIN_PASSWORD`. Wiring it to Moodle `auth/saml2` and
   `auth/oidc` — including the SAML IdP metadata URL that the zitadel UI does
@@ -803,18 +803,19 @@ published from the registry in advance, install state aside:
 - `keycloak` — `.105`, HTTPS at `https://keycloak.caddy.<NNN>.mpd.test/`. A
   test SAML/OIDC identity provider (Java), one container in development mode
   with the bundled H2 database on a volume. The start verb travels as a
-  podman `--entrypoint` override, because a single container service has no
-  command field. Admin password from `MPD_KEYCLOAK_ADMIN_PASSWORD`. Wiring it
+  podman `--entrypoint` override. Admin password from `MPD_KEYCLOAK_ADMIN_PASSWORD`. Wiring it
   to Moodle, the SAML quirks it has, and the `keycloak-admin` helper are in
   [`services/keycloak.md`](services/keycloak.md).
 
-A service is one container, or — when it sets `PodContainers` — a **pod** of
-several containers (`go/internal/service/pod.go`). The pod holds the single
-service IP, DNS name and restart policy; its members share localhost, so they
-reach each other without extra DNS. Network and DNS options go on the pod, not
-its members. Everything else (the registry, addressing, autostart, `list`, the
-portal rows keyed on the primary member's `mpd.name` label) is identical to a
-single-container service.
+A service is one container. A service that needs a database sets `DB` to an
+engine tag (`postgres:17`): on start, `cli` brings up that shared database
+server and creates the database and user `svc_<name>`, as `mpd start` does for
+a project (`ensureServiceDB` in `go/internal/cli/service.go`). The user may also
+create databases: zitadel runs CREATE DATABASE on every start, even when its
+database exists.
+Project names cannot contain an underscore, so the name never collides with a
+project database. Uninstall keeps the database, `--service-purge` drops it
+with the volume.
 
 A service that sets `TLS` opts into the frontdoor: on start, `cli` issues an
 mpd-signed leaf for `<name>.caddy.<zone>` and writes

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mutms/mpd/go/internal/cert"
+	"github.com/mutms/mpd/go/internal/db"
 	"github.com/mutms/mpd/go/internal/dnsmasq"
 	"github.com/mutms/mpd/go/internal/net"
 	"github.com/mutms/mpd/go/internal/podman"
@@ -28,7 +29,7 @@ func ServiceStart(ctx context.Context, out io.Writer, name string,
 	if !ok {
 		return unknownService(name)
 	}
-	if err := startService(ctx, out, svc, n, p); err != nil {
+	if err := startService(ctx, out, svc, n, p, s); err != nil {
 		return err
 	}
 	if err := s.UpsertService(state.Service{Name: name, Autostart: true}); err != nil {
@@ -39,9 +40,13 @@ func ServiceStart(ctx context.Context, out io.Writer, name string,
 
 // startService starts a service and, for a TLS service, issues its
 // frontdoor cert and writes the caddy meta. The container work is the
-// service framework's; the cert and meta are cli's, like a project's.
+// service framework's; the cert, meta and database are cli's, like a
+// project's.
 func startService(ctx context.Context, out io.Writer, svc service.Service,
-	n net.Net, p *podman.Client) error {
+	n net.Net, p *podman.Client, st state.Store) error {
+	if err := ensureServiceDB(ctx, out, svc, n, p, st); err != nil {
+		return err
+	}
 	if err := service.Start(ctx, out, svc, n, p); err != nil {
 		return err
 	}
@@ -49,6 +54,50 @@ func startService(ctx context.Context, out io.Writer, svc service.Service,
 		return ensureServiceTLS(ctx, out, svc, n)
 	}
 	return nil
+}
+
+// ensureServiceDB starts the shared database server of a service with DB
+// and creates its database, the same way `mpd start` does for a project.
+func ensureServiceDB(ctx context.Context, out io.Writer, svc service.Service,
+	n net.Net, p *podman.Client, st state.Store) error {
+	if svc.DB == "" {
+		return nil
+	}
+	ref, err := db.Resolve(ctx, svc.DB, p)
+	if err != nil {
+		return err
+	}
+	if err := db.Ensure(ctx, ref, p, n, "", out); err != nil {
+		return err
+	}
+	if err := db.CreateFor(ctx, out, ref.Engine, ref.Container, n.DB(ref.ID), svc.DBName(), "", p); err != nil {
+		return err
+	}
+	if err := db.AllowCreateDB(ctx, ref.Engine, ref.Container, svc.DBName(), p); err != nil {
+		return err
+	}
+	return db.RebuildStateCache(ctx, p, st)
+}
+
+// dropServiceDB removes the database of a service with DB. A database
+// server that is not running is started first, a purge must not leave
+// the data behind.
+func dropServiceDB(ctx context.Context, out io.Writer, svc service.Service,
+	n net.Net, p *podman.Client) error {
+	if svc.DB == "" {
+		return nil
+	}
+	ref, err := db.Resolve(ctx, svc.DB, p)
+	if err != nil {
+		return err
+	}
+	if !p.Exists(ctx, ref.Container) {
+		return nil
+	}
+	if err := db.Ensure(ctx, ref, p, n, "", out); err != nil {
+		return err
+	}
+	return db.Drop(ctx, out, ref.Engine, ref.Container, n.DB(ref.ID), svc.DBName(), p)
 }
 
 // ensureServiceTLS issues an mpd-signed cert for the service's frontdoor
@@ -149,7 +198,7 @@ func EnsureService(ctx context.Context, out io.Writer, name string,
 	if !ok {
 		return unknownService(name)
 	}
-	if err := startService(ctx, out, svc, n, p); err != nil {
+	if err := startService(ctx, out, svc, n, p, s); err != nil {
 		return err
 	}
 	// Record presence for DNS + `list`, but never promote an on-demand
@@ -202,6 +251,9 @@ func ServicePurge(ctx context.Context, out io.Writer, name string,
 	if err := service.Purge(ctx, out, svc, p); err != nil {
 		return err
 	}
+	if err := dropServiceDB(ctx, out, svc, n, p); err != nil {
+		return err
+	}
 	if err := removeServiceMeta(ctx, svc); err != nil {
 		return err
 	}
@@ -227,7 +279,7 @@ func ReconcileServices(ctx context.Context, out io.Writer,
 			fmt.Fprintf(out, "Warning: autostart service '%s' is not in the registry — ignoring.\n", entry.Name)
 			continue
 		}
-		if err := startService(ctx, out, svc, n, p); err != nil {
+		if err := startService(ctx, out, svc, n, p, s); err != nil {
 			fmt.Fprintf(out, "Warning: %v\n", err)
 		}
 	}

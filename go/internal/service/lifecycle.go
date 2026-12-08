@@ -17,10 +17,6 @@ import (
 func Start(ctx context.Context, out io.Writer, s Service, n net.Net, p *podman.Client) error {
 	ui.Step(out, "Service: %s", s.Name)
 
-	if s.IsPod() {
-		return startPod(ctx, out, s, n, p)
-	}
-
 	if err := ensureImage(ctx, out, s, p); err != nil {
 		return err
 	}
@@ -39,12 +35,13 @@ func Start(ctx context.Context, out io.Writer, s Service, n net.Net, p *podman.C
 			"--label", RevisionLabel + "=" + s.Revision,
 		}
 		if s.Volume != "" {
-			args = append(args, "-v", s.Volume+":"+s.VolumePath)
+			args = append(args, "-v", s.volumeMount())
 		}
 		args = append(args, podman.DNSOpts(n.Gateway())...)
 		args = append(args, commonLabels(s.Name)...)
 		args = append(args, s.RunArgs...)
 		args = append(args, s.Image)
+		args = append(args, s.Args...)
 		if code, err := p.Run(ctx, args); err != nil || code != 0 {
 			return fmt.Errorf("Failed to create service '%s'.", s.Name)
 		}
@@ -68,9 +65,6 @@ func Start(ctx context.Context, out io.Writer, s Service, n net.Net, p *podman.C
 // podman-restart.service would resurrect it at the next boot.
 func Stop(ctx context.Context, out io.Writer, s Service, p *podman.Client) error {
 	ui.Step(out, "Service: %s", s.Name)
-	if s.IsPod() {
-		return stopPod(ctx, out, s, p)
-	}
 	container := s.Container()
 	if !p.Exists(ctx, container) {
 		ui.OK(out, "%s is not installed.", s.Name)
@@ -90,9 +84,6 @@ func Stop(ctx context.Context, out io.Writer, s Service, p *podman.Client) error
 // is the destructive step.
 func Uninstall(ctx context.Context, out io.Writer, s Service, p *podman.Client) error {
 	ui.Step(out, "Service: %s", s.Name)
-	if s.IsPod() {
-		return uninstallPod(ctx, out, s, p)
-	}
 	container := s.Container()
 	if p.Exists(ctx, container) {
 		_, _ = p.Stop(ctx, container)
@@ -114,16 +105,23 @@ func Purge(ctx context.Context, out io.Writer, s Service, p *podman.Client) erro
 	if err := Uninstall(ctx, out, s, p); err != nil {
 		return err
 	}
-	for _, vol := range s.Volumes() {
-		if !p.VolumeExists(ctx, vol) {
-			continue
-		}
-		if code, err := p.VolumeRemove(ctx, vol); err != nil || code != 0 {
-			return fmt.Errorf("Failed to remove volume '%s'.", vol)
-		}
-		ui.OK(out, "volume %s purged.", vol)
+	if s.Volume == "" || !p.VolumeExists(ctx, s.Volume) {
+		return nil
 	}
+	if code, err := p.VolumeRemove(ctx, s.Volume); err != nil || code != 0 {
+		return fmt.Errorf("Failed to remove volume '%s'.", s.Volume)
+	}
+	ui.OK(out, "volume %s purged.", s.Volume)
 	return nil
+}
+
+// volumeMount is the -v value of the service volume.
+func (s Service) volumeMount() string {
+	mount := s.Volume + ":" + s.VolumePath
+	if s.VolumeChown {
+		mount += ":U"
+	}
+	return mount
 }
 
 // ensureImage builds (BuildContext) or pulls the service's image.

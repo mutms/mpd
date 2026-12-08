@@ -4,16 +4,18 @@
 // new file there, never an edit here. They are HTTP-only, on their own
 // address in the service range; see docs/networking.md.
 //
-// A service is one container, or — when PodContainers is set — a pod of
-// several containers sharing one address and localhost (zitadel). The
-// pod path lives in pod.go; the single-container path in lifecycle.go.
+// A service is one container. A service that needs a database gets one in
+// the shared mpd database server, like a project; see DB.
 package service
 
 import (
+	"context"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/mutms/mpd/go/internal/net"
+	"github.com/mutms/mpd/go/internal/podman"
 )
 
 // RevisionLabel marks the asset revision a container was built from.
@@ -41,18 +43,25 @@ type Service struct {
 	// with --service-purge.
 	Volume     string
 	VolumePath string
+	// VolumeChown hands the volume to the user the container runs as
+	// (podman's U mount option). Needed when VolumePath does not exist in
+	// the image: podman then creates the volume owned by root, and a
+	// non-root container cannot write to it.
+	VolumeChown bool
 	// Port is the primary HTTP UI/API port, for links and hints.
 	Port int
 	// RunArgs are extra `podman run` arguments (env vars, --shm-size…).
 	RunArgs []string
+	// Args is the command and its arguments, after the image.
+	Args []string
+	// DB, when set, is the database engine tag ("postgres:17") of the
+	// shared mpd database server the service uses. The database and its
+	// user are DBName(), created before the service starts and dropped by
+	// --service-purge.
+	DB string
 	// LinkFn, when set, contributes per-project dashboard links (see
 	// ProjectLinks); the portal asks instead of hardcoding URL schemes.
 	LinkFn func(s Service, n net.Net, info ProjectInfo) []Link
-	// PodContainers, when set, makes this service a pod of several
-	// containers instead of one. The pod holds the service IP and DNS
-	// name; its containers share localhost. Image, BuildContext, Volume,
-	// VolumePath and RunArgs on the Service itself are then ignored.
-	PodContainers []PodContainer
 	// TLS, when true, also publishes the service over HTTPS through the
 	// project frontdoor (mpd-caddy on .2) with an mpd-signed cert, at the
 	// sibling name <name>.caddy.<zone>. <name>.svc.<zone> is unaffected —
@@ -64,24 +73,6 @@ type Service struct {
 	// speak HTTP/2 behind a TLS-terminating proxy (Zitadel). TLS must also
 	// be set.
 	FrontdoorH2C bool
-}
-
-// PodContainer is one container inside a pod service.
-type PodContainer struct {
-	// Suffix names the container: mpd-svc-<service>-<suffix>.
-	Suffix string
-	// Image is pulled; pod containers do not build from a context.
-	Image string
-	// Args is the command and its arguments, after the image.
-	Args []string
-	// RunArgs are extra `podman run` arguments (env vars, flags).
-	RunArgs []string
-	// Volume, when non-empty, is a named volume mounted at VolumePath.
-	Volume     string
-	VolumePath string
-	// Primary marks the container that serves the service Port and
-	// carries the mpd.name=<service> label the status views key on.
-	Primary bool
 }
 
 // ProjectInfo is what a ProjectLinks hook may build links from.
@@ -184,25 +175,16 @@ func (s Service) AccessHint(n net.Net) string {
 	return fmt.Sprintf("http://%s:%d/", s.DNS(n), s.Port)
 }
 
-// IsPod reports whether this service is a pod of several containers.
-func (s Service) IsPod() bool { return len(s.PodContainers) > 0 }
+// IsRunning reports whether the service container is up.
+func (s Service) IsRunning(ctx context.Context, p *podman.Client) bool {
+	return p.Running(ctx, s.Container())
+}
 
-// PodName is the podman pod name for a pod service: mpd-svc-<name>.
-func (s Service) PodName() string { return "mpd-svc-" + s.Name }
-
-// Volumes lists every named volume this service owns, so Purge can
-// reclaim them all: the Service's own volume plus each pod container's.
-func (s Service) Volumes() []string {
-	var out []string
-	if s.Volume != "" {
-		out = append(out, s.Volume)
-	}
-	for _, c := range s.PodContainers {
-		if c.Volume != "" {
-			out = append(out, c.Volume)
-		}
-	}
-	return out
+// DBName is the database and user of a service with DB: svc_<name>.
+// Project names cannot contain an underscore, so it never collides with
+// a project database.
+func (s Service) DBName() string {
+	return "svc_" + strings.ReplaceAll(s.Name, "-", "_")
 }
 
 // commonLabels go on every service container.

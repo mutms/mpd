@@ -366,22 +366,6 @@ VM's line in `mpd-virt gw peer list` on the Mac.
 recover a VM whose key did change, run `mpd-virt start <NNN>` on the Mac:
 it registers the VM's current key with the gateway and restarts the tunnel.
 
-## Pod members from one image collide on a shared port
-
-**Symptom.** A pod service starts and reads as "running", but one member
-misbehaves silently — a bind fails with no error in the aggregate health.
-
-**Cause.** A pod's containers share one network namespace. Two members
-built from the **same image** (or otherwise defaulting to the same
-listen port) collide: the first wins the port, the second's bind fails
-quietly. Nothing logs an error at the pod level.
-
-**Fix.** Give each colliding member its own port via env, placed *after*
-the shared env so a later `-e` for the key wins in podman. (Not currently
-hit — zitadel's pod pairs `postgres` + `server`, distinct images and
-ports — but any future one-image-twice pod service must relocate one
-side.)
-
 ## The dashboard shows stale service info after a rebuild
 
 **Symptom.** You change how a service renders (a URL, an access hint) and

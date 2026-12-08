@@ -447,6 +447,21 @@ func CreateFor(ctx context.Context, out io.Writer, engine, container, host, dbNa
 	return nil
 }
 
+// AllowCreateDB lets a PostgreSQL user run CREATE DATABASE. Identity
+// providers such as zitadel issue it on every start, even when their
+// database exists, and fail on the permission error before PostgreSQL
+// reports that the database exists. Other engines need nothing.
+func AllowCreateDB(ctx context.Context, engine, container, user string, p *podman.Client) error {
+	if engine != "postgres" {
+		return nil
+	}
+	if code := p.ExecQuietly(ctx, container, "psql", "-U", "postgres", "-c",
+		fmt.Sprintf(`ALTER ROLE "%s" CREATEDB;`, user)); code != 0 {
+		return fmt.Errorf("Failed to allow PostgreSQL role '%s' to create databases.", user)
+	}
+	return nil
+}
+
 // icuLocaleRe accepts ICU locale names such as cs, cs-CZ or sr-Latn-RS; it
 // also keeps the value safe inside the SQL literal.
 var icuLocaleRe = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
