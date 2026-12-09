@@ -485,6 +485,8 @@ mpd-installed Moodle cron, not the system cron daemon.
   the exception that installs to `/srv/extra/mpci/`: nothing re-runs it
   after a rebuild the way `build.sh` re-runs `composer-install`, so the
   phar lives on the data volume instead of the container overlay.
+  `mpci-install <version>` adds one release next to the latest; `mpci`
+  calls it for the version a plugin's CI workflow pins.
 - `-init` — readies a tool's state for the *current* project
   (cwd-walks to find the project root, does whatever's needed).
   Project-scoped. May include some installation as a side effect (npm

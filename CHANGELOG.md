@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `mpci` checks a plugin with the moodle-plugin-ci version its CI workflow pins, installed on first use;
+  `MPCI_VERSION` overrides it and `mpci-install <version>` installs one release.
 - Zitadel is one container with its database `svc_zitadel` in the shared mpd PostgreSQL,
   pod services are gone; existing VMs with Zitadel need to be recreated.
 - RDP is managed VMs only, at `rdp.vm.<NNN>.mpd.test`.

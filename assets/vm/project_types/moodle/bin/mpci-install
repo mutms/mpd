@@ -1,20 +1,39 @@
 #!/bin/bash
 # Tool: install moodle-plugin-ci into /srv/extra/mpci/.
-# Idempotent; re-run after `rm` to pick up a newer release.
+#
+# Usage:
+#   mpci-install            the latest release, as moodle-plugin-ci.phar
+#   mpci-install <version>  one release, e.g. 4.5.11, as moodle-plugin-ci-<version>.phar
+#
+# Idempotent; to pick up a newer latest release, rm moodle-plugin-ci.phar and re-run.
+# mpci runs mpci-install <version> itself when a plugin's CI workflow pins
+# a version that is not installed yet.
 set -euo pipefail
 
-TARGET="/srv/extra/mpci/moodle-plugin-ci.phar"
-URL="https://github.com/moodlehq/moodle-plugin-ci/releases/latest/download/moodle-plugin-ci.phar"
+DIR="/srv/extra/mpci"
+VERSION="${1:-}"
+
+if [ -z "$VERSION" ]; then
+    TARGET="${DIR}/moodle-plugin-ci.phar"
+    URL="https://github.com/moodlehq/moodle-plugin-ci/releases/latest/download/moodle-plugin-ci.phar"
+else
+    [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Error: not a release version: $VERSION" >&2; exit 1; }
+    TARGET="${DIR}/moodle-plugin-ci-${VERSION}.phar"
+    URL="https://github.com/moodlehq/moodle-plugin-ci/releases/download/${VERSION}/moodle-plugin-ci.phar"
+fi
 
 if [ -f "$TARGET" ]; then
     echo "moodle-plugin-ci already installed at $TARGET — skipping."
     exit 0
 fi
 
-mkdir -p "$(dirname "$TARGET")"
-echo "Downloading moodle-plugin-ci..."
-curl -fsSL -o "$TARGET.tmp" "$URL"
-chmod 755 "$TARGET.tmp"
-mv "$TARGET.tmp" "$TARGET"
+mkdir -p "$DIR"
+echo "Downloading moodle-plugin-ci ${VERSION:-latest}..."
+# A unique temporary name, parallel runs may download the same version.
+TMP=$(mktemp "${TARGET}.XXXXXX")
+trap 'rm -f "$TMP"' EXIT
+curl -fsSL -o "$TMP" "$URL"
+chmod 755 "$TMP"
+mv "$TMP" "$TARGET"
 
 echo "moodle-plugin-ci installed at $TARGET. Use 'mpci' to run it."

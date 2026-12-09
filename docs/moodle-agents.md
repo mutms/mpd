@@ -78,6 +78,12 @@ mpci savepoints <plugin dir>
 mpci mustache <plugin dir>
 ```
 
+`mpci` uses the moodle-plugin-ci version that the plugin's
+`.github/workflows` pin (`composer create-project ... moodlehq/moodle-plugin-ci ci 4.5.11`),
+installing it on first use, so the code style rules match the plugin's CI.
+Without an exact pin it uses the latest release. `MPCI_VERSION=<version>` or
+`MPCI_VERSION=latest` overrides it. The first line of output names the version.
+
 `vendor/bin/phpcs` does not exist in a project; `mpci phpcs` is the code
 style check. `mpci mustache` reports "Problem calling HTML validator" when
 the validator is not reachable from the VM; that is the environment, not

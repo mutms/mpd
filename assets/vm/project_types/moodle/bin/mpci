@@ -3,6 +3,9 @@
 # Install first with: mpci-install
 # All arguments are passed through to moodle-plugin-ci.
 #
+# A plugin is checked with the moodle-plugin-ci version its CI workflow pins,
+# installed on first use; MPCI_VERSION=<version>|latest overrides it.
+#
 # The exception is 'mpci grunt <plugin dir>': the phar copies the plugin,
 # its .git included, to /tmp and back, which fails here and can mix two
 # plugins when runs start in the same second. The project's own grunt is
@@ -66,11 +69,50 @@ if [ "${1:-}" = "grunt" ]; then
     exec /opt/mpd/assets/vm/project_types/moodle/bin/grunt "${runtasks[@]}" "${gruntopts[@]}"
 fi
 
-MPCI_PHAR="/srv/extra/mpci/moodle-plugin-ci.phar"
+# The version: MPCI_VERSION (a release such as 4.5.11, or "latest"), else the
+# exact version the plugin's CI workflow pins with
+# "composer create-project ... moodlehq/moodle-plugin-ci ci <version>", else
+# the latest release. Newer releases bring new code style rules, so a plugin
+# is checked with the rules its CI uses.
+version="${MPCI_VERSION:-}"
+source=""
+if [ -n "$version" ]; then
+    source="MPCI_VERSION"
+else
+    # The plugin dir is the last argument that is a directory.
+    plugin=""
+    for arg in "$@"; do
+        if [[ "$arg" != -* ]] && [ -d "$arg" ]; then
+            plugin="$arg"
+        fi
+    done
+    if [ -n "$plugin" ] && [ -d "$plugin/.github/workflows" ]; then
+        pins=$(grep -hoE 'moodlehq/moodle-plugin-ci +ci +[^ ]+' "$plugin"/.github/workflows/*.y*ml 2>/dev/null \
+            | awk '{print $NF}' | tr -d "\"'" | sort -u || true)
+        if [[ "$pins" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            version="$pins"
+            source="${plugin%/}/.github/workflows"
+        fi
+    fi
+fi
+[ -n "$version" ] || version="latest"
 
-if [ ! -f "$MPCI_PHAR" ]; then
-    echo "Error: moodle-plugin-ci not installed — run 'mpci-install' first" >&2
-    exit 1
+if [ "$version" = "latest" ]; then
+    MPCI_PHAR="/srv/extra/mpci/moodle-plugin-ci.phar"
+    if [ ! -f "$MPCI_PHAR" ]; then
+        echo "Error: moodle-plugin-ci not installed — run 'mpci-install' first" >&2
+        exit 1
+    fi
+else
+    if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "Error: MPCI_VERSION is not a release version or latest: $version" >&2
+        exit 1
+    fi
+    MPCI_PHAR="/srv/extra/mpci/moodle-plugin-ci-${version}.phar"
+    if [ ! -f "$MPCI_PHAR" ]; then
+        /opt/mpd/assets/vm/project_types/moodle/bin/mpci-install "$version" >&2
+    fi
 fi
 
+echo "mpci: moodle-plugin-ci ${version}${source:+ (from ${source})}" >&2
 exec php "$MPCI_PHAR" "$@"
