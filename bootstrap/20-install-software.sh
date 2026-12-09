@@ -74,7 +74,7 @@ ok "sury-php + pgdg configured"
 BASE_PKGS=(
     sudo openssl bash coreutils git wget curl ca-certificates systemd
     iproute2 iputils-ping bind9-dnsutils traceroute tcpdump lsof less psmisc
-    jq build-essential pkg-config make libnss3-tools
+    jq libxml2-utils build-essential pkg-config make libnss3-tools
     locales locales-all
     golang bzip2 xz-utils man-db
 )
