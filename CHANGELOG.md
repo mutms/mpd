@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [0.3.0] - 2026-12-10
 
 ### Added
 
@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `office-install` for LibreOffice.
 - `MPD_DB_LOCALE` for the PostgreSQL database locale.
 - `vscode-start` for VS Code in the browser, managed VMs only.
+- `camp-check` runs the CAMP registry code checks (phplint, phpcs) on a plugin.
+- `claude-memories-backup` and `claude-memories-restore` move Claude Code memories between VMs.
+- `xmllint` (libxml2-utils) is installed in new VMs.
 
 ### Changed
 
@@ -21,14 +24,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Zitadel is one container with its database `svc_zitadel` in the shared mpd PostgreSQL,
   pod services are gone; existing VMs with Zitadel need to be recreated.
 - RDP is managed VMs only, at `rdp.vm.<NNN>.mpd.test`.
+- Managed VMs are found as `mpd-<NNN>.mpdvm.test` through Apple's container DNS;
+  avahi and mDNS are gone. Requires mpd-virt 0.3.0.
+- Switched to Go 1.27.5
 
 ### Fixed
 
 - A new service could miss its HTTPS frontdoor until the next mpd-caddy reload.
 - Zitadel failed its first start because it could not write its admin token.
 - `zitadel-admin` found no token in a new Zitadel instance.
+- The exttests project type answers a missing file with a typed 404, as Moodle's rsslib tests expect.
 
-## v0.2.0
+## [0.2.0] - 2026-12-04
 
 ### Changed
 
@@ -52,7 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Signing with the root CA's key on a VM (VMs from before per-VM CAs):
   the root key never leaves the Mac.
 
-## v0.1
+## [0.1.0] - 2026-11-26
+
+### Added
 
 - First preview release; the last with adopted VMs on other hypervisors
   and mpd-proxy.
