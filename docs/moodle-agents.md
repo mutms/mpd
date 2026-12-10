@@ -57,6 +57,7 @@ Run them from anywhere inside the project tree. Full list and options:
 | Copy translations from another checkout where English matches | `mdl-lang-backport [--lang=<code>] [--changed] [--update] [--dry-run] [--target-only] <source moodle root> <plugin path>...`, run in the target project; a `SHARED` line means the branch is checked out in other projects too, commit and pull there instead |
 | Find English strings translated in more than one way | `mdl-lang-dupes [--lang=<code>] [--min=<chars>] <plugin dir>...`, a report for review |
 | Code checks | `mpci-install` once, then `mpci <command> <plugin dir>` |
+| CAMP registry check chips (phplint, phpcs) | `camp-check [--summary] [<plugin dir>...]`, `.` when no dir is given |
 | JS build | `grunt` |
 
 Prefer these wrappers over calling `vendor/bin/phpunit`, `vendor/bin/behat`
@@ -88,6 +89,14 @@ Without an exact pin it uses the latest release. `MPCI_VERSION=<version>` or
 style check. `mpci mustache` reports "Problem calling HTML validator" when
 the validator is not reachable from the VM; that is the environment, not
 the template.
+
+`camp-check [--update] [--summary] [<plugin dir>...]` runs the code checks
+of the CAMP registry the way its release pages compute them: phplint and
+`phpcs --standard=moodle` with the latest moodlehq/moodle-cs, unpinned,
+installed with composer into `/srv/extra/camp-check/` on first use. It checks
+the files a release commit holds, `tests/` included, and skips
+`thirdpartylibs.xml` locations. Results can differ from `mpci phpcs`, whose
+PHP_CodeSniffer comes with the pinned moodle-plugin-ci.
 
 ## Traps
 

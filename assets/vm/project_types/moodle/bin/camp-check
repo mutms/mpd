@@ -1,0 +1,173 @@
+#!/bin/bash
+# Tool: run the code checks of the CAMP registry on a plugin from the
+# command line: phplint and phpcs with the moodle standard, the same way
+# camp-tools computes the check chips of a release page. Moodle is not
+# needed, so it works for any plugin on any branch.
+#
+# Usage: camp-check [--update] [--summary] [<plugin dir>...]
+#   A plugin dir is a directory, or a path relative to dirroot of the
+#   project such as admin/tool/muprog, public/ is found automatically.
+#   Without a plugin dir the current directory is checked.
+#   --update   update moodle-cs and PHP_CodeSniffer to the latest release
+#   --summary  print only the chips, not the list of problems
+#
+# CAMP installs the latest moodlehq/moodle-cs with composer, without any
+# version pin, so camp-check does the same in /srv/extra/camp-check/ on
+# first use; run --update to follow new releases. The results can differ
+# from 'mpci phpcs', which uses the PHP_CodeSniffer bundled with the
+# moodle-plugin-ci version the plugin's CI workflow pins.
+#
+# Checked are the files CAMP would see in a release commit: in a git
+# checkout the tracked files plus new files that are not ignored, tests/
+# included (export-ignore only shapes the ZIP), otherwise every file.
+# Locations declared in thirdpartylibs.xml are skipped, like CAMP does.
+#
+# Exit code is 1 if phplint failed or phpcs found errors in any plugin.
+#
+# Examples:
+#   camp-check
+#   camp-check admin/tool/muprog
+#   camp-check --summary public/admin/tool/mu*
+set -euo pipefail
+
+DIR="/srv/extra/camp-check"
+PHPCS="${DIR}/vendor/bin/phpcs"
+REPORT="/opt/mpd/assets/vm/project_types/moodle/scripts/camp-check.php"
+
+UPDATE=0
+SUMMARY=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --update) UPDATE=1; shift ;;
+        --summary) SUMMARY=1; shift ;;
+        -h|--help)
+            sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        --) shift; break ;;
+        -*)
+            echo "Unknown option: $1" >&2
+            exit 2
+            ;;
+        *) break ;;
+    esac
+done
+[ $# -gt 0 ] || set -- .
+
+# moodle-cs from composer, as the CAMP workflows install it.
+install_cs() {
+    mkdir -p "$DIR"
+    if [ ! -f "${DIR}/composer.json" ]; then
+        echo '{"config": {"allow-plugins": {"dealerdirect/phpcodesniffer-composer-installer": true}}}' \
+            > "${DIR}/composer.json"
+    fi
+    composer --working-dir="$DIR" --no-interaction --quiet require moodlehq/moodle-cs
+}
+if [ ! -x "$PHPCS" ]; then
+    echo "Installing moodlehq/moodle-cs into ${DIR}..." >&2
+    install_cs
+elif [ "$UPDATE" = 1 ]; then
+    echo "Updating moodlehq/moodle-cs in ${DIR}..." >&2
+    composer --working-dir="$DIR" --no-interaction --quiet update
+fi
+[ -x "$PHPCS" ] || { echo "Error: phpcs not found at $PHPCS" >&2; exit 1; }
+
+PROJECT_DIR=""
+if [[ "$PWD" =~ ^(/srv/projects/[^/]+) ]]; then
+    PROJECT_DIR="${BASH_REMATCH[1]}"
+fi
+
+# A directory as given, else relative to dirroot of the project.
+resolve() {
+    local p="$1"
+    if [ -d "$p" ]; then
+        (cd "$p" && pwd)
+    elif [ -n "$PROJECT_DIR" ] && [ -d "${PROJECT_DIR}/${p}" ]; then
+        (cd "${PROJECT_DIR}/${p}" && pwd)
+    elif [ -n "$PROJECT_DIR" ] && [ -d "${PROJECT_DIR}/public/${p}" ]; then
+        (cd "${PROJECT_DIR}/public/${p}" && pwd)
+    else
+        return 1
+    fi
+}
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+STATUS=0
+FIRST=1
+for arg in "$@"; do
+    if ! plugin=$(resolve "$arg"); then
+        echo "Error: plugin dir not found: $arg" >&2
+        STATUS=1
+        continue
+    fi
+    if [ ! -f "${plugin}/version.php" ]; then
+        echo "Error: not a plugin dir, there is no version.php: $plugin" >&2
+        STATUS=1
+        continue
+    fi
+    [ "$FIRST" = 1 ] || echo
+    FIRST=0
+
+    # PHP files, relative to the plugin dir, NUL separated.
+    files="${TMP}/files"
+    if git -C "$plugin" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        git -C "$plugin" ls-files -z --cached --others --exclude-standard -- '*.php' \
+            | while IFS= read -r -d '' f; do
+                # Deleted but not yet staged files are still listed.
+                [ -f "${plugin}/${f}" ] && printf '%s\0' "$f"
+            done > "$files"
+    else
+        (cd "$plugin" && find . -type f -name '*.php' -printf '%P\0') > "$files"
+    fi
+
+    # Third party locations from thirdpartylibs.xml are skipped.
+    php -r '
+        $root = $argv[1];
+        $skip = [];
+        if (is_file("$root/thirdpartylibs.xml")) {
+            $xml = @simplexml_load_file("$root/thirdpartylibs.xml");
+            foreach ($xml ? $xml->xpath("//library/location") : [] as $loc) {
+                $loc = trim(trim((string)$loc), "/");
+                $loc = preg_replace("~^(\./)+~", "", $loc);
+                if ($loc === "" || $loc === "." || str_starts_with($loc, "../")) {
+                    continue;
+                }
+                $skip[] = $loc;
+            }
+        }
+        $all = array_filter(explode("\0", file_get_contents($argv[2])), "strlen");
+        sort($all);
+        $out = [];
+        foreach ($all as $f) {
+            foreach ($skip as $loc) {
+                if ($f === $loc || str_starts_with($f, "$loc/")) {
+                    continue 2;
+                }
+            }
+            $out[] = "$root/$f";
+        }
+        file_put_contents($argv[3], $out ? implode("\n", $out) . "\n" : "");
+    ' "$plugin" "$files" "${TMP}/list"
+
+    # phplint: php -l on every file, in parallel.
+    : > "${TMP}/lint"
+    if [ -s "${TMP}/list" ]; then
+        tr '\n' '\0' < "${TMP}/list" \
+            | xargs -0 -n 1 -P "$(nproc)" sh -c 'out=$(php -l "$1" 2>&1) || printf "%s\n" "$out"' sh \
+            > "${TMP}/lint" || true
+    fi
+
+    # phpcs, the command CAMP runs, on the file list.
+    : > "${TMP}/phpcs.json"
+    if [ -s "${TMP}/list" ]; then
+        php "$PHPCS" --standard=moodle --extensions=php --report=json -q \
+            --file-list="${TMP}/list" > "${TMP}/phpcs.json" 2>"${TMP}/phpcs.err" || true
+    fi
+
+    php "$REPORT" "$plugin" "$SUMMARY" "$PHPCS" "${TMP}/list" "${TMP}/lint" \
+        "${TMP}/phpcs.json" "${TMP}/phpcs.err" || STATUS=1
+done
+
+exit "$STATUS"

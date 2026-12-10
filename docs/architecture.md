@@ -462,7 +462,8 @@ removed, because tools read them by name.
 
 **Bare names** are used for tools whose name matches a well-known
 upstream package or whose meaning is clear from the bare word:
-`composer`, `php`, `node`, `phpunit`, `behat`, `grunt`, `mpci`.
+`composer`, `php`, `node`, `phpunit`, `behat`, `grunt`, `mpci`,
+`camp-check`.
 
 **`mdl-` prefix** for Moodle-project-type tools whose bare name would
 be too generic or collide with system commands: `mdl-install`,
