@@ -38,6 +38,10 @@ $CFG->admin = 'admin';
 $CFG->noreplyaddress = 'noreply@example.com';
 $CFG->site_is_public = false;
 
+// No update checks: each one sends download.moodle.org the Moodle version
+// and every add-on plugin with its version, unreleased ones included.
+$CFG->disableupdatenotifications = true;
+
 // Mail: filled in by configure.sh from this project's own
 // MPD_REQUIRE_SERVICES (in its mpd.env). List `mailpit` there and this is
 // $CFG->smtphosts pointing at it — mailpit is a black hole: messages surface
