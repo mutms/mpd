@@ -222,6 +222,13 @@ func Setup(ctx context.Context, out io.Writer) error {
 	// running the previous binary would serve stale templates.
 	ui.OK(out, "%s restarted (listening on %s).", vm.WebUnitName, web.Addr)
 
+	ui.Step(out, "Project cron timer")
+	if err := vm.InstallCronTimer(ctx); err != nil {
+		ui.Warn(out, "%v", err)
+	} else {
+		ui.OK(out, "%s enabled (runs project-type cron hooks every minute).", vm.CronTimerName)
+	}
+
 	ui.Step(out, "Apex TLS frontdoor (caddy)")
 	// This caddy serves only the zone apex, on the gateway. Project
 	// vhosts belong to the project frontdoor below, on its own address,

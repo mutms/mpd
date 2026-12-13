@@ -242,6 +242,12 @@ volume.
   Astro's is one `export` that lets a plain `npm run dev` accept the Host
   caddy proxies. Not a place for logic: it runs on every
   `ssh mpd-<NNN> <cmd>` too.
+- Project-type cron hook: an optional
+  `assets/vm/project_types/<type>/cron.sh`, run every minute by the
+  `mpd-cron.timer` user unit (through `assets/vm/cron/mpd-cron.sh`). The
+  hook picks its own projects and starts their work in the background;
+  it must return quickly. Moodle's runs `mdl-cron` for started projects
+  with `MPD_MOODLE_CRON=1`.
 - Service config/templates: `assets/services/...`
 
 ### Project-type `template/` and `generated/`

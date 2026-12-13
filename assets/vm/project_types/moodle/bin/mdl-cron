@@ -1,6 +1,31 @@
 #!/bin/bash
-# Tool: run Moodle cron for the current project (one cycle).
+# Tool: run due Moodle work for the current project, once: scheduled
+# tasks, then ad-hoc tasks, then the advanced task (mutask) dequeuer when
+# tool_mulib is installed. Each step runs only when it has due work.
+#
+# Usage: mdl-cron [--force]
+#   --force  run every step without checking for due work first
+#
+# Runs every minute for projects with MPD_MOODLE_CRON=1 in mpd.env, the
+# output goes to /srv/data/<project>/moodle_cron.log. A run that finds
+# another one still running for the project exits quietly.
 set -euo pipefail
 source /opt/mpd/assets/vm/project_types/moodle/scripts/mpd-env.sh
 
-moodle_run admin/cli/cron.php "$@"
+force=0
+for arg in "$@"; do
+    case "$arg" in
+        --force) force=1 ;;
+        -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Error: unknown option $arg" >&2; exit 2 ;;
+    esac
+done
+
+exec 9>"/srv/data/${PROJECT}/moodle_cron.lock"
+if ! flock -n 9; then
+    echo "mdl-cron: another run is still busy in ${PROJECT}, skipping." >&2
+    exit 0
+fi
+
+cd "$PROJECT_DIR"
+php /opt/mpd/assets/vm/project_types/moodle/scripts/cron.php "$PROJECT_DIR" "$force"

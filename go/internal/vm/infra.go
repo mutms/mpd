@@ -20,5 +20,6 @@ func InfraServices() []InfraService {
 		{Name: "dnsmasq", Unit: DnsmasqUnit},
 		{Name: "portal", Unit: WebUnitName, UnitUser: true},
 		{Name: "projects", Unit: ProjectCaddyUnitName},
+		{Name: "cron", Unit: CronTimerName, UnitUser: true},
 	}
 }

@@ -141,6 +141,10 @@ PHP_CodeSniffer comes with the pinned moodle-plugin-ci.
   there is nothing to start first. Do not use
   `--profile=headed`: it opens browser windows on the developer's
   desktop.
+- **Cron may already be running.** With `MPD_MOODLE_CRON=1` in the
+  project's `mpd.env`, `mdl-cron` runs every minute and logs to
+  `/srv/data/<project>/moodle_cron.log`; ad-hoc tasks you queue are then
+  processed without you. A manual `mdl-cron` that overlaps it skips.
 - **Follow a Behat run in its log.** `/srv/data/<project>/behat_error.log`
   (`behat1_error.log` to `behat3_error.log`) gets every scenario's start
   and end, each failed step and all PHP errors as they happen. Read it

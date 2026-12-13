@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `MPD_MOODLE_CRON=1` runs `mdl-cron` every minute for a started Moodle project,
+  logging to `/srv/data/<project>/moodle_cron.log`.
+
 ### Changed
 
 - Moodle sites no longer check moodle.org for updates.
+- `mdl-cron` runs scheduled tasks, ad-hoc tasks and the tool_mulib advanced task queue,
+  each only when work is due; it no longer passes options to `admin/cli/cron.php`.
 
 ## [0.3.0] - 2026-12-10
 
