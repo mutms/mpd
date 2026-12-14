@@ -23,6 +23,7 @@ const (
 	DBs      = Dir + "/dbs"
 	Backups  = Dir + "/backups"
 	Extra    = Dir + "/extra"
+	GitCache = Extra + "/gitcache"
 )
 
 // MetaDir is a project's metadata directory.
@@ -90,7 +91,7 @@ func EnsureLayout(ctx context.Context, uid string) error {
 	if uid == "" {
 		return fmt.Errorf("cannot lay out %s: no uid", Dir)
 	}
-	for _, dir := range []string{Projects, Dir + "/data", Meta, DBs, Backups, Extra} {
+	for _, dir := range []string{Projects, Dir + "/data", Meta, DBs, Backups, Extra, GitCache} {
 		code, err := exec.Run(ctx, exec.Cmd{
 			Name: "install",
 			Args: []string{"-d", "-o", uid, "-g", uid, "-m", "0775", dir},

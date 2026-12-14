@@ -153,6 +153,11 @@ on this VM. Once the tree is in place, `mpd init` registers it as a project,
 `mpd start` configures and brings it up, and `mdl-install` installs Moodle
 itself.
 
+On a new VM, run `mudev git cache` once first (or `mudev git cache
+git@git.example.org:` to fill it from a GitHub mirror). It fills
+`/srv/extra/gitcache/` with bare repositories of Moodle and the MuTMS
+plugins, so every later clone downloads only what the cache does not have.
+
 Inside the VM:
 
 ```bash
@@ -482,7 +487,7 @@ Stack-independent ones first:
 | `composer`         | The Composer phar; installed at `/usr/local/bin/composer` by `composer-install` at provision time.                                                                                                                                                   |
 | `composer-install` | Idempotent install of Composer to `/usr/local/bin/`. Re-runs no-op.                                                                                                                                                                                  |
 | `composer-upgrade` | Force-reinstalls Composer (bypass idempotency). Use instead of `composer self-update` — the phar is root-owned and self-update can't write to it.                                                                                                    |
-| `mudev`            | Assembles a Moodle tree from a recipe. Built at `/opt/mudev`. Its catalogues live in `/srv/extra/`.                                                                                                                                                  |
+| `mudev`            | Assembles a Moodle tree from a recipe. Built at `/opt/mudev`. Its catalogues and git cache live in `/srv/extra/`.                                                                                                                                             |
 
 **Project-type-level (Moodle — `assets/vm/project_types/moodle/bin/`):**
 
