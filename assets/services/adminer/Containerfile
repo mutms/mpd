@@ -18,7 +18,7 @@ RUN apt-get update && \
         curl && \
     rm -rf /var/lib/apt/lists/*
 
-ARG ADMINER_VERSION=5.4.2
+ARG ADMINER_VERSION=6.3.2
 RUN mkdir -p /var/www/html && \
     curl -fsSL "https://github.com/vrana/adminer/releases/download/v${ADMINER_VERSION}/adminer-${ADMINER_VERSION}.php" \
         -o /var/www/html/index.php

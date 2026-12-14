@@ -17,7 +17,7 @@ func init() {
 		HostOctet:    102,
 		Image:        "localhost/mpd-adminer:latest",
 		BuildContext: "adminer",
-		Revision:     "8",
+		Revision:     "9",
 		Port:         8080,
 		LinkFn:       adminerProjectLinks,
 	})

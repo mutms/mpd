@@ -5,9 +5,9 @@ Committed rather than fetched, and served from the mpd binary itself
 portal has to render on a VM with no internet, and a status page that
 depends on a third party being up is not a status page.
 
-Pinned and checksummed like the other third-party artefacts mpd ships —
-see `assets/services/adminer/Containerfile` (`ADMINER_VERSION`) and
-`assets/vm/bin/composer-install`.
+Pinned to a version like the other third-party artefacts mpd ships —
+see `assets/services/adminer/Containerfile` (`ADMINER_VERSION`) and the
+service images in `go/internal/services/`.
 
 | File          | Version | Source                                                        | License |
 |---------------|---------|---------------------------------------------------------------|---------|

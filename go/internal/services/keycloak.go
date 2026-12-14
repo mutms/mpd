@@ -15,7 +15,7 @@ import (
 // is meant for real accounts. The first admin password comes from
 // MPD_KEYCLOAK_ADMIN_PASSWORD (default "Password1!"), the user is "admin".
 func init() {
-	const image = "quay.io/keycloak/keycloak:26.4"
+	const image = "quay.io/keycloak/keycloak:26.8.2"
 
 	// Keycloak must know the URL the browser uses, it builds SAML and OIDC
 	// endpoints from it. It is per-VM, so derive the zone from this host.
@@ -52,7 +52,7 @@ func init() {
 		Name:       "keycloak",
 		HostOctet:  105,
 		Image:      image,
-		Revision:   "1",
+		Revision:   "2",
 		Volume:     "mpd-svc-keycloak",
 		VolumePath: "/opt/keycloak/data",
 		Port:       8080,

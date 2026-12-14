@@ -10,8 +10,8 @@ func init() {
 	service.Register(service.Service{
 		Name:       "mailpit",
 		HostOctet:  100,
-		Image:      "docker.io/axllent/mailpit:latest",
-		Revision:   "1",
+		Image:      "docker.io/axllent/mailpit:v1.35.1",
+		Revision:   "2",
 		Volume:     "mpd-svc-mailpit",
 		VolumePath: "/data",
 		Port:       8025,
