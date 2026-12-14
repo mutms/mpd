@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moodle sites no longer check moodle.org for updates.
 - `mdl-cron` runs scheduled tasks, ad-hoc tasks and the tool_mulib advanced task queue,
   each only when work is due; it no longer passes options to `admin/cli/cron.php`.
+- Updated Go dependencies.
 
 ## [0.3.0] - 2026-12-10
 
