@@ -11,11 +11,11 @@ see `assets/services/adminer/Containerfile` (`ADMINER_VERSION`) and
 
 | File          | Version | Source                                                        | License |
 |---------------|---------|---------------------------------------------------------------|---------|
-| `htmx.min.js` | 2.0.10  | `https://cdn.jsdelivr.net/npm/htmx.org@2.0.10/dist/htmx.min.js` | 0BSD    |
+| `htmx.min.js` | 2.0.11  | `https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js` | 0BSD    |
 
 ```
-sha256  71ea67185bfa8c98c39d31717c6fce5d852370fcdfd129db4543774d3145c0de
-size    51238
+sha256  d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717
+size    52182
 ```
 
 0BSD imposes no conditions, so there is nothing to reproduce in mpd's

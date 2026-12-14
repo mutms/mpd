@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mdl-cron` runs scheduled tasks, ad-hoc tasks and the tool_mulib advanced task queue,
   each only when work is due; it no longer passes options to `admin/cli/cron.php`.
 - Updated Go dependencies.
+- Updated htmx to 2.0.11.
 
 ## [0.3.0] - 2026-12-10
 
