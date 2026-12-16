@@ -465,6 +465,7 @@ Stack-independent ones first:
 | Tool                            | What it does                                                                                                                                                                                                                                                                                                                               |
 |---------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `claude-install`                | Idempotent install of Claude Code (Anthropic's CLI) to `~/.local/bin/claude` via the upstream `curl \| bash` installer. Re-runs no-op.                                                                                                                                                                                                     |
+| `junie-install`                 | Idempotent install of JetBrains Junie CLI to `~/.local/bin/junie` via the upstream `curl \| bash` installer. Re-runs no-op.                                                                                                                                                                                                     |
 | `claude-memories-backup`        | Save Claude Code's memories of every project (`~/.claude/projects/*/memory/`) to `/srv/backups/claude-memories.tgz`, replacing the previous backup. |
 | `claude-memories-restore`       | Unpack `/srv/backups/claude-memories.tgz` into `~/.claude/projects/` on this VM — for a new VM, `scp` the file into `/srv/backups/` first. Same-named memory files are replaced; others stay. |
 | `node-install`                  | Idempotent install of nvm + Node.js (LTS by default) into `$HOME/.nvm/` (upstream-standard). After install, `nvm`/`node`/`npm` are on PATH for new login shells; `nvm install <ver>` then works without sudo. Re-runs no-op.                                                                                                               |
@@ -949,6 +950,7 @@ gnome-start / gnome-stop         # desktop on / off, persistent across reboots
 rdp-start / rdp-stop             # open / close RDP on rdp.vm.<NNN>.mpd.test:3389 (managed VMs, password-authenticated)
 vscode-start                     # VS Code in the browser at https://vscode.vm.<NNN>.mpd.test/ until Ctrl-C (managed VMs)
 claude-install                   # Claude Code on the VM
+junie-install                    # JetBrains Junie CLI on the VM
 doc2md <file>...                 # docx, odt, xlsx, pdf, ... to Markdown next to the input
 office-install                   # LibreOffice for the desktop and doc2md's old formats (doc, xls, ods)
 goland-archive-app               # pack this VM's Toolbox GoLand into /opt/mpd/assets/installers/goland.tgz

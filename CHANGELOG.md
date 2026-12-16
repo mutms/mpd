@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `junie-install` installs the JetBrains Junie CLI, like `claude-install`.
+- `mpd --vm-setup` lets the dev user hold sleep/idle inhibitors without a
+  password (a polkit rule): tools such as Junie no longer stall on a polkit
+  prompt in their terminal.
 - Managed VMs may reach the Mac's LLM proxy (mpd-virt's `mpd-llm`) at
   `10.161.0.1:11234`.
 - `/srv/extra/gitcache/` for `mudev git cache`, created by `mpd --vm-setup`.

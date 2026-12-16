@@ -308,6 +308,9 @@ func preflight(ctx context.Context, out io.Writer) error {
 	if err := vm.RaiseInotifyLimits(ctx, out); err != nil {
 		return err
 	}
+	if err := vm.AllowInhibitors(ctx, out, vm.DetectIdentity().User); err != nil {
+		return err
+	}
 	return vm.EnablePodmanRestart(ctx, out)
 }
 
