@@ -35,8 +35,9 @@ func FirewallLoaded(ctx context.Context) bool {
 }
 
 // managedLinkChains confine a managed VM's own network link (on mpd-virt's
-// mpdnet) to the Mac's ssh and the WireGuard tunnel to the gateway;
-// everything else leaves through wg0. The link is matched as "not lo, wg0 or
+// mpdnet) to the Mac's ssh, the WireGuard tunnel to the gateway and the
+// Mac's LLM proxy (mpd-virt's mpd-llm, on the Mac's 10.161.0.1:11234, which
+// adds the API key itself); everything else leaves through wg0. The link is matched as "not lo, wg0 or
 // a bridge" because its name is the runtime's choice (eth0 under podman,
 // enp0s1 on Apple's). %[1]s is the bridge.
 const managedLinkChains = `
@@ -54,6 +55,7 @@ const managedLinkChains = `
 		ct state established,related accept
 		meta l4proto icmp accept
 		ip daddr 10.161.254.1 udp dport 51820 accept
+		ip daddr 10.161.0.1 tcp dport 11234 accept
 		drop
 	}`
 

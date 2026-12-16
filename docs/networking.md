@@ -113,7 +113,8 @@ own (`inet mpd_firewall`, so netavark never flushes it):
 - **managed VMs only**, input and output on the VM's link to mpdnet — any
   interface but `lo`, `wg0` and the bridges, since its name is the
   runtime's: in, only ssh from the Mac (`10.161.0.1`) and ICMP; out,
-  only WireGuard to `10.161.254.1` and ICMP. Everything else goes
+  only WireGuard to `10.161.254.1`, the Mac's LLM proxy
+  (`10.161.0.1:11234`, mpd-virt's `mpd-llm`) and ICMP. Everything else goes
   through `wg0`.
 
 Established traffic and the container→internet masquerade are untouched.

@@ -155,7 +155,9 @@ On a managed VM the same firewall confines the VM's link to mpdnet:
   pubkey-only, root login disabled. The VM runs no mDNS responder, and
   LLMNR is switched off by `mpd --vm-setup`; the Mac learns the VM's
   address from Apple's container DNS (`mpd-<NNN>.mpdvm.test`).
-- **out:** WireGuard to mpd-gw (`10.161.254.1:51820`).
+- **out:** WireGuard to mpd-gw (`10.161.254.1:51820`), and the Mac's
+  LLM proxy (`tcp/10.161.0.1:11234`, mpd-virt's `mpd-llm`: a few
+  allow-listed endpoints, the API key added on the Mac, never in the VM).
   Everything else leaves through `wg0`.
 
 Everything else — portal, project HTTPS, databases, extra services —
