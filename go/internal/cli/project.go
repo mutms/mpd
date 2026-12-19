@@ -558,7 +558,7 @@ func reconcileProject(ctx context.Context, out io.Writer, name string, args []st
 // warnPortClash reports another project claiming the same frontdoor
 // port. The failure is otherwise invisible: whichever server is up
 // answers for both names with a 200. Only types that publish "port"
-// (astro) are compared — Moodle's phpFpmPort is mpd-allocated and
+// (astro, httpport) are compared — Moodle's phpFpmPort is mpd-allocated and
 // distinct. A warning, never a refusal.
 func warnPortClash(out io.Writer, name string, effective map[string]any, s state.Store) {
 	port, ok := effectivePort(effective)
@@ -576,7 +576,8 @@ func warnPortClash(out io.Writer, name string, effective map[string]any, s state
 		fmt.Fprintf(out, "\nWarning: '%s' also uses port %d.\n", other.Name, port)
 		fmt.Fprintf(out, "  Only one of them can serve at a time, and while that one is up it\n")
 		fmt.Fprintf(out, "  answers for both URLs — you would get its site at the other's address.\n")
-		fmt.Fprintf(out, "  Give one a different server.port in astro.config.mjs, then re-run\n")
+		fmt.Fprintf(out, "  Give one a different port (MPD_HTTP_PORT in mpd.env for httpport,\n")
+		fmt.Fprintf(out, "  server.port in astro.config.mjs for astro), then re-run\n")
 		fmt.Fprintf(out, "  mpd start %s\n", name)
 		return
 	}

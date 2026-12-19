@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `httpport` project type, for any application that serves plain HTTP on one
+  port: `mpd start` publishes `https://<project>.<NNN>.mpd.test/` proxied to
+  `localhost:$MPD_HTTP_PORT`. The port is required in `mpd.env`; mpd does not
+  run the application.
 - `junie-install` installs the JetBrains Junie CLI, like `claude-install`.
 - `mpd --vm-setup` lets the dev user hold sleep/idle inhibitors without a
   password (a polkit rule): tools such as Junie no longer stall on a polkit

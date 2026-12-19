@@ -623,6 +623,31 @@ Apple `container`) on the VM, `/opt/mpd/assets/vm/bin/container` is a podman-bac
 stand-in covering the everyday verbs (`run`, `start`, `stop`, `rm`,
 `inspect`, `exec`, `logs`, `ls`).
 
+**Project-type-level (httpport):** none.
+
+An `httpport` project is any application that serves plain HTTP on one port
+of the VM. mpd publishes its front door and nothing more: `mpd start
+<project>` writes one reverse-proxy URL, `https://<project>.<NNN>.mpd.test/`,
+with the certificate and DNS records to match. Nothing in a source tree
+identifies this type, so name it explicitly:
+
+```bash
+mpd init myapp --type=httpport
+mpd start myapp MPD_HTTP_PORT=8090   # saved in the project's mpd.env
+```
+
+`MPD_HTTP_PORT` (1024-65535) is required and has no default: `mpd start`
+fails until it is set. It only tells caddy where to send requests. You
+build and run the application yourself, listening on the same port; until
+then the URL answers 502. Give each project its own port — `mpd start` warns
+when two share one.
+
+The upstream is `localhost:<port>`: have the application listen on
+`localhost` or `127.0.0.1`. An mpd VM normally resolves `localhost` to IPv4
+only, so one bound to just `[::1]` is not reached. It receives the original `Host` header,
+`<project>.<NNN>.mpd.test`, and must accept it. The project has no database
+(`MPD_DB=""`).
+
 **Project-type-level (exttests):** none.
 
 An `exttests` project is a checkout of
