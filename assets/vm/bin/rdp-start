@@ -125,10 +125,34 @@ ${XSESSION_MARK}
 export XDG_SESSION_TYPE=x11
 export XDG_CURRENT_DESKTOP=GNOME
 export GNOME_SHELL_SESSION_MODE=gnome
+# Plain black and white pointers; see "Pointers" in rdp-start.
+export XCURSOR_CORE=1
 exec /usr/bin/gnome-session
 EOF
     chmod 755 "${XSESSION}"
     ok "${XSESSION} starts GNOME on Xorg"
+fi
+
+# xorgxrdp sends transparent pointers with an empty mask. A client that goes
+# by the mask (Jump Desktop on macOS) draws them as a black square.
+# XCURSOR_CORE in ~/.xsession makes libXcursor use plain black and white
+# pointers, which have a correct mask. Chromium ignores it, but without a
+# theme it falls back to the plain pointers of X.
+# new_cursors=false in xrdp.ini is no fix: the pointer stays an arrow.
+step "Pointers"
+CHROMIUM_POINTERS=/etc/chromium.d/mpd-rdp-pointers
+if [ -d /etc/chromium.d ]; then
+    sudo tee "${CHROMIUM_POINTERS}" >/dev/null <<'EOF'
+# Managed by mpd rdp-start. Removed by rdp-stop.
+#
+# Over RDP (XCURSOR_CORE is set in ~/.xsession) hide the pointer themes, so
+# that Chromium uses plain X pointers instead of ones shown as a black square.
+if [ -n "$XCURSOR_CORE" ]; then export XCURSOR_PATH=/nonexistent; fi
+EOF
+    sudo chmod 644 "${CHROMIUM_POINTERS}"
+    ok "plain, also in Chromium (${CHROMIUM_POINTERS}); applies at the next RDP login"
+else
+    ok "plain; applies at the next RDP login"
 fi
 
 # A seatless GNOME session fails colord's default polkit rule, so every

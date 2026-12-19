@@ -32,6 +32,7 @@ esac
 RDP_USER="$(id -un)"
 RDP_PORT=3389
 POLKIT_RULE=/etc/polkit-1/rules.d/49-mpd-rdp-colord.rules
+CHROMIUM_POINTERS=/etc/chromium.d/mpd-rdp-pointers
 
 # Ends this user's xrdp desktops. sesman forgets them when it stops, so
 # they would block the next RDP login. SSH sessions are not touched.
@@ -69,6 +70,14 @@ step "colord polkit rule"
 if sudo test -f "${POLKIT_RULE}"; then
     sudo rm -f "${POLKIT_RULE}"
     ok "removed ${POLKIT_RULE}"
+else
+    ok "not present"
+fi
+
+step "Chromium pointers"
+if [ -f "${CHROMIUM_POINTERS}" ]; then
+    sudo rm -f "${CHROMIUM_POINTERS}"
+    ok "removed ${CHROMIUM_POINTERS}"
 else
     ok "not present"
 fi

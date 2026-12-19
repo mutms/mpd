@@ -156,6 +156,19 @@ already `closing` ignores `loginctl terminate-session`; it needs
 `loginctl kill-session`. Do not restart xrdp to apply config: it reads
 `xrdp.ini` and the certificate on every new connection.
 
+## The pointer is a black square over RDP
+
+**Symptoms.** In Jump Desktop on macOS the mouse pointer sits in a black
+square, in GNOME, in Chromium or in both.
+
+**Cause.** xorgxrdp sends transparent pointers with an empty mask, and the
+client goes by the mask. Another pointer theme does not help, and
+`new_cursors=false` in `xrdp.ini` leaves an arrow that never changes.
+
+**Fix.** `rdp-start` sets plain black and white pointers ("Pointers" step).
+Re-run it, log out of the RDP desktop and connect again. A `~/.xsession` of
+your own needs `export XCURSOR_CORE=1`.
+
 ## `https://vscode.vm.<NNN>.mpd.test/` shows a blank page
 
 **Symptoms.** The browser opens the VS Code address without a

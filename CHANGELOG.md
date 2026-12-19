@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mailpit is pinned to v1.35.1 instead of `latest`.
 - Updated Adminer to 6.3.2, Zitadel to v4.22.0 and Keycloak to 26.8.2.
 
+### Fixed
+
+- `rdp-start` sets plain pointers: Jump Desktop showed the mouse pointer as a
+  black square.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added
