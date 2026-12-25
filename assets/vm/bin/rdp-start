@@ -96,6 +96,22 @@ else
     ok "installed ${missing[*]}"
 fi
 
+# The VM has no sound card. The module gives PipeWire a sink that plays on
+# the RDP client; GNOME loads it at login. pactl, from pulseaudio-utils,
+# makes that sink the default.
+step "Sound packages"
+missing=()
+for pkg in pipewire-module-xrdp pulseaudio-utils; do
+    dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+done
+if [ ${#missing[@]} -eq 0 ]; then
+    ok "pipewire-module-xrdp and pulseaudio-utils already installed"
+else
+    apt_get update -qq
+    apt_get install -y --no-install-recommends "${missing[@]}"
+    ok "installed ${missing[*]}; applies at the next RDP login"
+fi
+
 # A user manager that started before dbus-user-session was installed has
 # no session bus, and GNOME exits at once. See docs/debugging.md.
 step "Session bus"
@@ -296,6 +312,8 @@ Notes:
 
   - Only one GNOME session per user. Do not stay logged in on the
     console while using RDP — 'gnome-stop' is the tidy way.
+  - Sound plays on the Mac if your RDP client allows it. Do not share the
+    microphone unless you need it: programs in the VM can record from it.
   - Session will not start? Look at /var/log/xrdp-sesman.log and
     ~/.xorgxrdp.10.log, in that order.
   - Run 'rdp-stop' when you no longer need it.

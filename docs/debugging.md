@@ -169,6 +169,27 @@ client goes by the mask. Another pointer theme does not help, and
 Re-run it, log out of the RDP desktop and connect again. A `~/.xsession` of
 your own needs `export XCURSOR_CORE=1`.
 
+## No sound over RDP
+
+**Symptoms.** The RDP desktop works but is silent.
+
+**Diagnostic.** In a terminal inside the RDP desktop:
+
+```bash
+wpctl status                                    # is xrdp-sink the default (*) sink?
+grep -A8 sound_process ~/.local/share/xrdp/xrdp-chansrv.*.log
+```
+
+- Only "Dummy Output": the module is not loaded. Run `rdp-start`, log out
+  inside GNOME and connect again.
+- `xrdp-sink` is there, but the log has no `sound_process_output_format`
+  after your client connected: the client never answered the sound offer.
+  The VM is fine.
+
+**Fix.** For a client that does not answer, turn on its sound setting and
+reconnect. Jump Desktop on macOS stayed silent where Microsoft's client
+played sound from the same VM; use Microsoft's client when you need sound.
+
 ## `https://vscode.vm.<NNN>.mpd.test/` shows a blank page
 
 **Symptoms.** The browser opens the VS Code address without a

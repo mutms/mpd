@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/srv/extra/gitcache/` for `mudev git cache`, created by `mpd --vm-setup`.
 - `MPD_MOODLE_CRON=1` runs `mdl-cron` every minute for a started Moodle project,
   logging to `/srv/data/<project>/moodle_cron.log`.
+- `rdp-start` adds sound over RDP.
 
 ### Changed
 

@@ -455,6 +455,12 @@ user and cannot read `/var/lib/mpd/conf/`. Re-run `rdp-start` after
 mpd CA and connects by that name gets no warning.
 `rdp-stop` deletes the copy.
 
+RDP also carries sound. `rdp-start` installs `pipewire-module-xrdp`, which
+adds a speaker and a **microphone** to the desktop session. If the RDP
+client shares the Mac's microphone, everything that runs as the dev user,
+agents included, can record from it while the client is connected. The
+client decides: leave microphone sharing off there unless you need it.
+
 `rdp-stop` disables the service and the port, and ends any RDP desktop
 still running. The password stays set for
 the next `rdp-start`. `sudo passwd -l <user>` clears it, on a headless VM

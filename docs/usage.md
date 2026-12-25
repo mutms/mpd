@@ -134,6 +134,12 @@ works well:
   the same desktop. To end one, log out inside GNOME — closing the app
   only detaches.
 
+- **Sound** plays on the Mac when the client's sound setting allows it.
+  After `rdp-start` first installs the sound packages, log out inside GNOME
+  and connect again. Jump Desktop has no sound yet; see
+  [debugging.md](debugging.md#no-sound-over-rdp). Leave microphone sharing
+  off unless you need it ([security.md](security.md#rdp-opt-in-off-by-default)).
+
 Two things to know:
 
 - **Log out of the console first.** GNOME does not run twice for the same
