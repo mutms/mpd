@@ -185,10 +185,15 @@ grep -A8 sound_process ~/.local/share/xrdp/xrdp-chansrv.*.log
 - `xrdp-sink` is there, but the log has no `sound_process_output_format`
   after your client connected: the client never answered the sound offer.
   The VM is fine.
+  To see whether it asks for sound at all, set `LogLevel=DEBUG` in
+  `/etc/xrdp/xrdp.ini`, reconnect without restarting xrdp, and run
+  `sudo grep -a 'Adding channel' /var/log/xrdp.log`. xrdp needs an
+  `rdpsnd` line there. Set the level back to `INFO` afterwards.
 
-**Fix.** For a client that does not answer, turn on its sound setting and
-reconnect. Jump Desktop on macOS stayed silent where Microsoft's client
-played sound from the same VM; use Microsoft's client when you need sound.
+**Fix.** For a client that does not ask, turn on its sound setting and
+reconnect. Jump Desktop on macOS requests only `RDPDR`, `cliprdr` and
+`drdynvc` even with its sound setting on, so it stays silent and nothing in
+the VM can fix it. Use Microsoft's client when you need sound.
 
 ## `https://vscode.vm.<NNN>.mpd.test/` shows a blank page
 
