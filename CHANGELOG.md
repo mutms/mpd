@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `rdp-start` sets plain pointers: Jump Desktop showed the mouse pointer as a
   black square.
+- `mpd init --type=<type>` on a project that already has this type restores a
+  deleted `mpd.env` instead of refusing.
 
 ## [0.3.0] - 2026-12-10
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -684,7 +685,20 @@ func ProjectCreate(ctx context.Context, out io.Writer, name string, opts CreateO
 				"To change what kind of project it is: mpd init %s --type=<type>", name, name)
 		}
 		if opts.Type == existing.Type {
-			return fmt.Errorf("Project '%s' is already of type '%s'.", name, existing.Type)
+			env := filepath.Join(srv.ProjectDir(name), "mpd.env")
+			if _, err := os.Stat(env); !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("Project '%s' is already of type '%s'.", name, existing.Type)
+			}
+			// Only the files: registering again would reset the project
+			// to not initialised.
+			if err := scaffold(ctx, out, name, existing.Type, d); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, "")
+			Ok(out, "Missing files of project '%s' restored.", name)
+			fmt.Fprintf(out, "  Edit %s if needed, then:\n", env)
+			fmt.Fprintf(out, "    mpd start %s\n", name)
+			return nil
 		}
 		if _, ok := d.Assets.ProjectTypeConfig(opts.Type); !ok {
 			return fmt.Errorf("Unknown project type '%s'. Available: %s.",
@@ -721,22 +735,8 @@ func ProjectCreate(ctx context.Context, out io.Writer, name string, opts CreateO
 		fmt.Fprintf(out, "Files the old type seeded are left where they are; delete what you no longer want.\n")
 	}
 
-	fmt.Fprintf(out, "\n\033[1m==> Ensuring /srv/projects/%s/\033[0m\n", name)
-	if err := srv.MkdirAll(srv.ProjectDir(name)); err != nil {
-		return fmt.Errorf("Failed to create /srv/projects/%s: %v", name, err)
-	}
-
-	// The type's own scaffolding; optional — types without the script
-	// skip.
-	if cfg, ok := d.Assets.ProjectTypeConfig(typeName); ok {
-		if d.Assets.HasFile(fmt.Sprintf("%s/project_types/%s/project-create.sh",
-			assets.VMDir, cfg.AssetsType)) {
-			script := assets.TypeScript(cfg.AssetsType, "project-create.sh")
-			fmt.Fprintf(out, "\n\033[1m==> Scaffolding project from %s template\033[0m\n", typeName)
-			if code, err := project.Exec(ctx, "bash", script, name); err != nil || code != 0 {
-				return fmt.Errorf("project-create.sh failed for project '%s'.", name)
-			}
-		}
+	if err := scaffold(ctx, out, name, typeName, d); err != nil {
+		return err
 	}
 
 	// Register only after scaffolding succeeds; a failure leaves the
@@ -764,6 +764,28 @@ func ProjectCreate(ctx context.Context, out io.Writer, name string, opts CreateO
 	Ok(out, "Project '%s' scaffolded.", name)
 	fmt.Fprintf(out, "  Edit /srv/projects/%s/mpd.env if needed, then:\n", name)
 	fmt.Fprintf(out, "    mpd start %s\n", name)
+	return nil
+}
+
+// scaffold ensures the project directory and seeds the files of its type
+// that are missing.
+func scaffold(ctx context.Context, out io.Writer, name, typeName string, d ProjectDeps) error {
+	fmt.Fprintf(out, "\n\033[1m==> Ensuring /srv/projects/%s/\033[0m\n", name)
+	if err := srv.MkdirAll(srv.ProjectDir(name)); err != nil {
+		return fmt.Errorf("Failed to create /srv/projects/%s: %v", name, err)
+	}
+
+	// Optional — types without the script skip.
+	cfg, ok := d.Assets.ProjectTypeConfig(typeName)
+	if !ok || !d.Assets.HasFile(fmt.Sprintf("%s/project_types/%s/project-create.sh",
+		assets.VMDir, cfg.AssetsType)) {
+		return nil
+	}
+	script := assets.TypeScript(cfg.AssetsType, "project-create.sh")
+	fmt.Fprintf(out, "\n\033[1m==> Scaffolding project from %s template\033[0m\n", typeName)
+	if code, err := project.Exec(ctx, "bash", script, name); err != nil || code != 0 {
+		return fmt.Errorf("project-create.sh failed for project '%s'.", name)
+	}
 	return nil
 }
 
