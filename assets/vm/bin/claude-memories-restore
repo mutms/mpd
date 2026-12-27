@@ -1,44 +1,60 @@
 #!/bin/bash
-# claude-memories-restore — unpack /srv/backups/claude-memories.tgz into
+# claude-memories-restore — unpack a claude-memories-backup file into
 # ~/.claude/projects/. Files with the same name are replaced; other
 # memories stay.
 set -euo pipefail
 
 CLAUDE_DIR="$HOME/.claude"
-SRC="/srv/backups/claude-memories.tgz"
+SRC_DIR="/srv/backups"
+VM="$(hostname -s)"
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 usage() {
     cat <<'EOF2'
-Usage: claude-memories-restore
+Usage: claude-memories-restore [<backup-file>]
 
-Unpack /srv/backups/claude-memories.tgz into ~/.claude/projects/.
+Unpack a backup into ~/.claude/projects/.
+Without <backup-file>, use the newest backup of this VM:
+/srv/backups/claude-memories-mpd-<NNN>-<YYYY-MM-DD>.tgz, by the date in the name.
 A memory file with the same name is replaced. Other memories stay.
 Make the backup with `claude-memories-backup`.
 EOF2
 }
+
+[ "$#" -le 1 ] || die "Too many arguments (takes one backup file)."
 
 case "${1:-}" in
     -h | --help)
         usage
         exit 0
         ;;
-    "") ;;
-    *) die "Unknown argument: $1 (takes none)" ;;
+    -*) die "Unknown option: $1" ;;
 esac
 
-[ -f "${SRC}" ] || die "No backup at ${SRC}. Copy it here from your workstation:
-    scp claude-memories.tgz $(hostname):/srv/backups/"
+if [ "$#" -eq 1 ]; then
+    SRC="$1"
+    [ -f "${SRC}" ] || die "No backup file at '${SRC}'."
+else
+    # The glob sorts by name, so the last match has the newest date.
+    shopt -s nullglob
+    SRC=""
+    for f in "${SRC_DIR}/claude-memories-${VM}"-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].tgz; do
+        SRC="$f"
+    done
+    [ -n "${SRC}" ] || die "No backup of ${VM} in ${SRC_DIR}. Copy one here from your workstation:
+    scp claude-memories-${VM}-<YYYY-MM-DD>.tgz ${VM}:${SRC_DIR}/
+Or give the path of another backup: claude-memories-restore <backup-file>"
+fi
 
 # Accept only memory directories, so the archive cannot write elsewhere.
 while IFS= read -r entry; do
     [[ "$entry" =~ ^projects/[^/]+/memory(/[^/]+)*/?$ ]] && [[ "$entry" != *..* ]] ||
         die "Unexpected path in ${SRC}: ${entry}"
-done < <(tar -tzf "${SRC}")
+done < <(tar --force-local -tzf "${SRC}")
 
 mkdir -p "${CLAUDE_DIR}"
-tar -xzf "${SRC}" -C "${CLAUDE_DIR}" --no-same-owner
+tar --force-local -xzf "${SRC}" -C "${CLAUDE_DIR}" --no-same-owner
 
 echo "Restored memories from ${SRC}:"
-tar -tzf "${SRC}" | sed -n 's#^projects/\([^/]*\)/memory/$#  \1#p'
+tar --force-local -tzf "${SRC}" | sed -n 's#^projects/\([^/]*\)/memory/$#  \1#p'

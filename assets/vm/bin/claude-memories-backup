@@ -1,12 +1,13 @@
 #!/bin/bash
 # claude-memories-backup — save Claude Code's memories of every project
-# into /srv/backups/claude-memories.tgz, replacing the previous backup.
+# into /srv/backups/claude-memories-mpd-<NNN>-<YYYY-MM-DD>.tgz.
 # Restore them in another VM with claude-memories-restore.
 set -euo pipefail
 
 CLAUDE_DIR="$HOME/.claude"
 DEST_DIR="/srv/backups"
-DEST="${DEST_DIR}/claude-memories.tgz"
+VM="$(hostname -s)"
+DEST="${DEST_DIR}/claude-memories-${VM}-$(date +%F).tgz"
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
@@ -14,8 +15,9 @@ usage() {
     cat <<'EOF2'
 Usage: claude-memories-backup
 
-Save ~/.claude/projects/*/memory/ into /srv/backups/claude-memories.tgz.
-Each run replaces the previous backup.
+Save ~/.claude/projects/*/memory/ into
+/srv/backups/claude-memories-mpd-<NNN>-<YYYY-MM-DD>.tgz.
+A second run on the same day replaces that day's backup.
 Restore it with `claude-memories-restore`.
 EOF2
 }
@@ -57,10 +59,14 @@ done
 # The host-side ssh alias is the hostname.
 cat <<EOF2
 
-To move them to a new VM, run this on your workstation:
+To keep a copy outside this VM, run this on your workstation:
 
-    scp $(hostname):${DEST} .
-    scp claude-memories.tgz mpd-<NNN>:${DEST_DIR}/
+    scp ${VM}:${DEST} .
 
-Then run claude-memories-restore in the new VM.
+To move the memories to a new VM, copy the file there:
+
+    scp ${DEST##*/} mpd-<NNN>:${DEST_DIR}/
+
+Then run claude-memories-restore in the new VM. If the new VM is not
+${VM}, give it the path: claude-memories-restore ${DEST}
 EOF2

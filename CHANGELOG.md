@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moodle sites no longer check moodle.org for updates.
 - `mdl-cron` runs scheduled tasks, ad-hoc tasks and the tool_mulib advanced task queue,
   each only when work is due; it no longer passes options to `admin/cli/cron.php`.
+- `claude-memories-backup` puts the VM name and date in the file name; `claude-memories-restore` picks
+  the newest one for the VM or takes a file path.
 - Updated Go dependencies.
 - Updated htmx to 2.0.11.
 - Mailpit is pinned to v1.35.1 instead of `latest`.
