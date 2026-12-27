@@ -5,26 +5,26 @@
 set -euo pipefail
 
 CLAUDE_DIR="$HOME/.claude"
-SRC_DIR="/srv/backups"
-VM="$(hostname -s)"
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 usage() {
     cat <<'EOF2'
-Usage: claude-memories-restore [<backup-file>]
+Usage: claude-memories-restore <backup-file>
 
 Unpack a backup into ~/.claude/projects/.
-Without <backup-file>, use the newest backup of this VM:
-/srv/backups/claude-memories-mpd-<NNN>-<YYYY-MM-DD>.tgz, by the date in the name.
+Backups are in /srv/backups/, named claude-memories-mpd-<NNN>-<YYYY-MM-DD>.tgz.
 A memory file with the same name is replaced. Other memories stay.
 Make the backup with `claude-memories-backup`.
 EOF2
 }
 
-[ "$#" -le 1 ] || die "Too many arguments (takes one backup file)."
+if [ "$#" -ne 1 ]; then
+    usage >&2
+    exit 1
+fi
 
-case "${1:-}" in
+case "$1" in
     -h | --help)
         usage
         exit 0
@@ -32,20 +32,8 @@ case "${1:-}" in
     -*) die "Unknown option: $1" ;;
 esac
 
-if [ "$#" -eq 1 ]; then
-    SRC="$1"
-    [ -f "${SRC}" ] || die "No backup file at '${SRC}'."
-else
-    # The glob sorts by name, so the last match has the newest date.
-    shopt -s nullglob
-    SRC=""
-    for f in "${SRC_DIR}/claude-memories-${VM}"-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].tgz; do
-        SRC="$f"
-    done
-    [ -n "${SRC}" ] || die "No backup of ${VM} in ${SRC_DIR}. Copy one here from your workstation:
-    scp claude-memories-${VM}-<YYYY-MM-DD>.tgz ${VM}:${SRC_DIR}/
-Or give the path of another backup: claude-memories-restore <backup-file>"
-fi
+SRC="$1"
+[ -f "${SRC}" ] || die "No backup file at '${SRC}'."
 
 # Accept only memory directories, so the archive cannot write elsewhere.
 while IFS= read -r entry; do

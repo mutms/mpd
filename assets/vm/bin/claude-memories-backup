@@ -18,7 +18,7 @@ Usage: claude-memories-backup
 Save ~/.claude/projects/*/memory/ into
 /srv/backups/claude-memories-mpd-<NNN>-<YYYY-MM-DD>.tgz.
 A second run on the same day replaces that day's backup.
-Restore it with `claude-memories-restore`.
+Restore it with `claude-memories-restore <backup-file>`.
 EOF2
 }
 
@@ -67,6 +67,7 @@ To move the memories to a new VM, copy the file there:
 
     scp ${DEST##*/} mpd-<NNN>:${DEST_DIR}/
 
-Then run claude-memories-restore in the new VM. If the new VM is not
-${VM}, give it the path: claude-memories-restore ${DEST}
+Then run this in the new VM:
+
+    claude-memories-restore ${DEST}
 EOF2
