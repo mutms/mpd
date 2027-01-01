@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `lemonldap` extra service, a LemonLDAP::NG 2.24 portal acting as a SAML2 IdP
+  for SAML tests at `https://lemonldap.caddy.<NNN>.mpd.test/`, built from the
+  upstream Debian packages, and the `service-lemonldap-admin` helper to add
+  users and service providers. See `docs/services/lemonldap.md`.
 - `cas` extra service, an Apereo CAS 8.0 server acting as a SAML2 IdP for SAML
   tests at `https://cas.caddy.<NNN>.mpd.test/cas/`, built from the CAS overlay
   template with the SAML IdP module, and the `service-cas-admin` helper to add

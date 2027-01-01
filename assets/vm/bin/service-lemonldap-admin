@@ -1,0 +1,79 @@
+#!/bin/bash
+# Tool: admin CLI for the lemonldap service, for humans and for agents.
+#
+# Users are rows in /data/users.db (SQLite), service providers are entries
+# in the LemonLDAP::NG configuration, their metadata fetched from the
+# registered URL and refreshed every second by mpd-refresh-sp.sh, which
+# also sets the attributes the portal sends. Both on the service volume.
+#
+# Usage:
+#   service-lemonldap-admin --saml-sp <sp metadata url>
+#                                  register the metadata URL, fetched again every second
+#   service-lemonldap-admin --remove-sp <sp metadata url>
+#                                  remove a service provider
+#   service-lemonldap-admin --user <username> <password> <email> <first name> <last name>
+#                                  create or reset a test user
+#   service-lemonldap-admin --list
+#                                  list users and service providers
+#
+# See docs/services/lemonldap.md.
+set -euo pipefail
+
+CONTAINER=mpd-svc-lemonldap
+CLI=/usr/share/lemonldap-ng/bin/lemonldap-ng-cli
+
+if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
+    echo "lemonldap service is not installed, run: mpd --service-start=lemonldap" >&2
+    exit 1
+fi
+
+in_container() { sudo podman exec -i "$CONTAINER" "$@"; }
+
+# The configuration key of a service provider, stable per metadata URL.
+sp_key() { printf 'mpd-%s' "$(printf '%s' "$1" | sha1sum | cut -c1-10)"; }
+
+sql() { printf "'%s'" "${1//\'/\'\'}"; }
+
+case "${1:-}" in
+    --saml-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --saml-sp <sp metadata url>" >&2; exit 2; }
+        # A Behat site has no certificate, so no metadata, between runs;
+        # the refresher picks the metadata up once it answers.
+        curl -sSf -o /dev/null "$2" || echo "warning: $2 does not answer yet" >&2
+        key=$(sp_key "$2")
+        printf '%s\n' "$2" | in_container sh -c "cat > /data/sp/$key.url && rm -f /data/sp/$key.xml"
+        in_container /usr/local/bin/mpd-refresh-sp.sh "$key"
+        echo "registered $2 as $key"
+        echo "IdP metadata: https://$(in_container printenv MPD_HOSTNAME)/saml/metadata"
+        ;;
+    --remove-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --remove-sp <sp metadata url>" >&2; exit 2; }
+        key=$(sp_key "$2")
+        in_container rm -f "/data/sp/$key.url" "/data/sp/$key.xml"
+        for k in samlSPMetaDataXML samlSPMetaDataExportedAttributes samlSPMetaDataOptions; do
+            in_container $CLI -yes 1 delKey "$k" "$key" >/dev/null 2>&1 || true
+        done
+        echo "removed $2"
+        ;;
+    --user)
+        [[ $# -eq 6 ]] || { echo "usage: $0 --user <username> <password> <email> <first name> <last name>" >&2; exit 2; }
+        # The subject ID stays when a user is reset, like a directory keeps its permanent ids.
+        subject=$(in_container sqlite3 /data/users.db "SELECT subjectId FROM users WHERE uid = $(sql "$2")")
+        [[ -n "$subject" ]] || subject="$(openssl rand -hex 16)@example.org"
+        in_container sqlite3 /data/users.db "INSERT OR REPLACE INTO users
+            (uid, password, mail, givenName, sn, cn, eppn, subjectId) VALUES
+            ($(sql "$2"), $(sql "$3"), $(sql "$4"), $(sql "$5"), $(sql "$6"), $(sql "$5 $6"),
+             $(sql "$2@example.org"), $(sql "$subject"))"
+        echo "user $2 ready"
+        ;;
+    --list)
+        echo "users:"
+        in_container sqlite3 -separator '  ' /data/users.db 'SELECT uid, mail, cn FROM users ORDER BY uid' | sed 's/^/  /'
+        echo "service providers:"
+        in_container sh -c 'for f in /data/sp/*.url; do [ -e "$f" ] && echo "  $(cat "$f") (fetched)"; done; true'
+        ;;
+    *)
+        sed -n '9,16p' "$0" | sed 's/^# \{0,1\}//'
+        exit 2
+        ;;
+esac

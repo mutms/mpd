@@ -1,0 +1,59 @@
+# mpd lemonldap service — a LemonLDAP::NG portal acting as a SAML2 identity
+# provider.
+#
+# The official image is amd64 only, so this one installs the upstream
+# Debian packages (architecture independent Perl, pinned by checksum) on
+# Debian with nginx and Lasso, the SAML library. Users are in an SQLite
+# database and service providers in the LemonLDAP::NG configuration, both
+# on the service volume and written by service-lemonldap-admin. Plain HTTP
+# on 80 behind the mpd frontdoor. Not for real accounts.
+#
+# Bump LLNG_VERSION together with the checksums, the image version and
+# Revision in go/internal/services/lemonldap.go.
+
+FROM docker.io/library/debian:trixie-slim
+
+ARG LLNG_VERSION=2.24.0
+ARG LLNG_REPO=https://lemonldap-ng.org/deb
+
+ADD --checksum=sha256:4feeb5a26af3b317c43ce871cabb79e9866011056fdcc4dcbfe6777471389b68 \
+    ${LLNG_REPO}/pool/main/l/lemonldap-ng/lemonldap-ng_${LLNG_VERSION}-1_all.deb /tmp/llng/
+ADD --checksum=sha256:efad7f3a84fb872dd29537abb685d9159d25ccb10a84eee180ae81302b3221f7 \
+    ${LLNG_REPO}/pool/main/l/lemonldap-ng/lemonldap-ng-fastcgi-server_${LLNG_VERSION}-1_all.deb /tmp/llng/
+ADD --checksum=sha256:70c10b424293d2485566df760b39a6730a6ea679ddea754acfb48ef86256dfa7 \
+    ${LLNG_REPO}/pool/main/l/lemonldap-ng/lemonldap-ng-handler_${LLNG_VERSION}-1_all.deb /tmp/llng/
+ADD --checksum=sha256:843b679e90290684a1be1f8cedff0de1ee6f95e3aa449db1d8a2eb60806453c6 \
+    ${LLNG_REPO}/pool/main/l/lemonldap-ng/liblemonldap-ng-common-perl_${LLNG_VERSION}-1_all.deb /tmp/llng/
+ADD --checksum=sha256:cbb33a63c396e31ceb35231665bfd27b46150c387c83d78dd119b5d8ac3628ea \
+    ${LLNG_REPO}/pool/main/l/lemonldap-ng/liblemonldap-ng-handler-perl_${LLNG_VERSION}-1_all.deb /tmp/llng/
+ADD --checksum=sha256:1b26bd111769e237ef6e21f34ce62c133685b8218eec74025d80035139c39425 \
+    ${LLNG_REPO}/pool/main/l/lemonldap-ng/liblemonldap-ng-manager-perl_${LLNG_VERSION}-1_all.deb /tmp/llng/
+ADD --checksum=sha256:fa6ad7bde621bfb09912af5b0019d91c05ec9f3caeb43bfdcabb392516702c0f \
+    ${LLNG_REPO}/pool/main/l/lemonldap-ng/liblemonldap-ng-portal-perl_${LLNG_VERSION}-1_all.deb /tmp/llng/
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        nginx liblasso-perl libxml-libxml-perl libdbd-sqlite3-perl sqlite3 \
+        libapache-session-browseable-perl libcookie-baker-xs-perl libhttp-parser-xs-perl \
+        liblwp-protocol-https-perl libstring-random-perl libconvert-pem-perl \
+        libcrypt-jwt-perl libio-string-perl libemail-sender-perl libmime-tools-perl \
+        libipc-run-perl \
+        ca-certificates openssl curl && \
+    apt-get install -y --no-install-recommends /tmp/llng/*.deb && \
+    rm -rf /tmp/llng /var/lib/apt/lists/*
+
+# The configuration lives on the volume. The packaged first configuration
+# stays in the image as the template for the first start.
+RUN cp /var/lib/lemonldap-ng/conf/lmConf-1.json /usr/share/lemonldap-ng/mpd-lmConf-1.json.dist && \
+    rm -rf /var/lib/lemonldap-ng/conf && ln -s /data/conf /var/lib/lemonldap-ng/conf && \
+    rm -f /etc/nginx/sites-enabled/* && \
+    sed -i -e 's/^logLevel .*/logLevel = notice\nlogger = Lemonldap::NG::Common::Logger::Std\nuserLogger = Lemonldap::NG::Common::Logger::Std/' \
+        -e 's/^\[configuration\]/[configuration]\ncheckTime = 1/' /etc/lemonldap-ng/lemonldap-ng.ini && \
+    grep -q '^checkTime = 1' /etc/lemonldap-ng/lemonldap-ng.ini
+
+COPY portal-nginx.conf /etc/nginx/sites-enabled/portal.conf
+COPY mpd-entrypoint.sh mpd-refresh-sp.sh /usr/local/bin/
+RUN chmod 0755 /usr/local/bin/mpd-entrypoint.sh /usr/local/bin/mpd-refresh-sp.sh
+
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/mpd-entrypoint.sh"]

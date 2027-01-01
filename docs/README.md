@@ -62,6 +62,9 @@ per service under [`services/`](services/):
   Moodle `auth/musaml` to it.
 - [`services/cas.md`](services/cas.md) — Apereo CAS as a SAML2 IdP:
   `service-cas-admin`, the custom build, and wiring Moodle `auth/musaml` to it.
+- [`services/lemonldap.md`](services/lemonldap.md) — LemonLDAP::NG as a SAML2
+  IdP: `service-lemonldap-admin`, the test configuration, and wiring Moodle
+  `auth/musaml` to it.
 
 ## If you're working on mpd itself
 

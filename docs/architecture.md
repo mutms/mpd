@@ -855,6 +855,14 @@ published from the registry in advance, install state aside:
   volume. The `service-cas-admin` helper is in
   [`services/cas.md`](services/cas.md).
 
+- `lemonldap` — `.111`, HTTPS at `https://lemonldap.caddy.<NNN>.mpd.test/`. A
+  LemonLDAP::NG portal acting as a SAML2 IdP (Perl, nginx). The official image
+  is amd64 only, so `assets/services/lemonldap` installs the upstream Debian
+  packages. No database server: users are SQLite, service providers are in
+  the LemonLDAP::NG configuration on the volume, refreshed from their metadata
+  URLs every second. The `service-lemonldap-admin` helper is in
+  [`services/lemonldap.md`](services/lemonldap.md).
+
 A service is one container. A service that needs a database sets `DB` to an
 engine tag (`postgres:17`): on start, `cli` brings up that shared database
 server and creates the database and user `svc_<name>`, as `mpd start` does for

@@ -346,6 +346,7 @@ service such as zitadel also fronts browser-trusted HTTPS at
 | `shibboleth` | `https://shibboleth.caddy.<NNN>.mpd.test/` | Shibboleth IdP, the SAML IdP of most universities. No admin UI: users and service providers are added with `service-shibboleth-admin`. Full wiring in [services/shibboleth.md](services/shibboleth.md). |
 | `simplesamlphp` | `https://simplesamlphp.caddy.<NNN>.mpd.test/` | SimpleSAMLphp IdP. Admin pages at `/simplesaml/admin/`, password `MPD_SIMPLESAMLPHP_ADMIN_PASSWORD` (default `Password1!`). Users and service providers are added with `service-simplesamlphp-admin`. Full wiring in [services/simplesamlphp.md](services/simplesamlphp.md). |
 | `cas` | `https://cas.caddy.<NNN>.mpd.test/cas/` | Apereo CAS acting as a SAML2 IdP. No admin UI: users and service providers are added with `service-cas-admin`. The first start builds the image, several minutes. Full wiring in [services/cas.md](services/cas.md). |
+| `lemonldap` | `https://lemonldap.caddy.<NNN>.mpd.test/` | LemonLDAP::NG portal acting as a SAML2 IdP. No Manager: users and service providers are added with `service-lemonldap-admin`. Full wiring in [services/lemonldap.md](services/lemonldap.md). |
 | `adminer`  | `http://adminer.svc.<NNN>.mpd.test:8080/`  | DB web UI; the portal offers pre-filled per-project links.                                                                                                                                                                              |
 
 Autostart services survive reboots (`mpd --vm-start` reconciles them);
