@@ -825,6 +825,14 @@ published from the registry in advance, install state aside:
   image's entrypoint; there is no admin portal. The `authgear-admin` helper is
   in [`services/authgear.md`](services/authgear.md).
 
+- `authentik` — `.107`, HTTPS at `https://authentik.caddy.<NNN>.mpd.test/`. A
+  test SAML/OIDC identity provider (Python and Go) with a full admin UI, the
+  upstream image in its `allinone` mode, which runs the server and the worker
+  in one container. Its database `svc_authentik` is in the shared mpd
+  PostgreSQL, media on a volume. The first admin and an API token come from
+  bootstrap variables; the `authentik-admin` helper is in
+  [`services/authentik.md`](services/authentik.md).
+
 A service is one container. A service that needs a database sets `DB` to an
 engine tag (`postgres:17`): on start, `cli` brings up that shared database
 server and creates the database and user `svc_<name>`, as `mpd start` does for

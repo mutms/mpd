@@ -1,0 +1,149 @@
+#!/bin/bash
+# Tool: admin CLI for the authentik service, for humans and for agents.
+#
+# Talks to the authentik API with the bootstrap token of the service, so no
+# login or token handling leaks into scripts.
+#
+# Usage:
+#   authentik-admin <GET|POST|PATCH|PUT|DELETE> <api path> [json body]
+#                                         call any API endpoint, path after /api/v3
+#   authentik-admin --saml-app <slug> <sp metadata url>
+#                                         create or replace a SAML application
+#   authentik-admin --user <username> <password> [email] [name]
+#                                         create or reset a test user
+#
+# The token comes from MPD_AUTHENTIK_API_TOKEN, default
+# mpd-authentik-api-token, same as the service. See docs/services/authentik.md.
+set -euo pipefail
+
+CONTAINER=mpd-svc-authentik
+TOKEN="${MPD_AUTHENTIK_API_TOKEN:-mpd-authentik-api-token}"
+ZONE=$(mpd list services | awk '/^authentik/ {print $3}' | awk -F. '{print $3}')
+BASE="https://authentik.caddy.${ZONE}.mpd.test"
+API="$BASE/api/v3"
+
+if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
+    echo "authentik service is not installed, run: mpd --service-start=authentik" >&2
+    exit 1
+fi
+
+# api prints the JSON answer of one call; an HTTP error prints the answer to
+# stderr and fails the command.
+api() {
+    local method="$1" path="$2" body="${3:-}"
+    local args=(-s -w '\n%{http_code}' -X "$method" -H "Authorization: Bearer $TOKEN")
+    [[ -n "$body" ]] && args+=(-H 'Content-Type: application/json' --data-binary "$body")
+    local answer code
+    answer=$(curl "${args[@]}" "$API/${path#/}")
+    code="${answer##*$'\n'}"
+    answer="${answer%$'\n'*}"
+    if [[ "$code" -lt 200 || "$code" -ge 300 ]]; then
+        echo "$method $path: HTTP $code $answer" >&2
+        return 1
+    fi
+    printf '%s\n' "$answer"
+}
+
+# field reads one value from JSON on stdin with a python expression on r.
+field() {
+    python3 -c "import json,sys; r=json.load(sys.stdin); print($1)"
+}
+
+flow() {
+    api GET "flows/instances/?slug=$1" | field 'r["results"][0]["pk"]'
+}
+
+case "${1:-}" in
+    --saml-app)
+        # $2 application slug, $3 URL of the service provider metadata. The
+        # provider is imported from the metadata the way the admin UI does it,
+        # with every built-in SAML property mapping, then the application
+        # links to it. An existing application and provider are replaced.
+        #
+        # Three changes make single logout work like in Keycloak: the full
+        # invalidation flow, which ends the authentik session too, the native
+        # logout method, which sends the browser back to the service provider,
+        # and signed logout messages, which php-saml requires. The givenname
+        # and surname mappings are the ones the authentik docs suggest, the
+        # built-in mappings send the full name only.
+        [[ $# -ge 3 ]] || { echo "usage: authentik-admin --saml-app <slug> <sp metadata url>" >&2; exit 1; }
+        slug="$2"
+        metadataurl="$3"
+        [[ "$slug" =~ ^[a-z0-9_-]+$ ]] \
+            || { echo "slug may only contain lower case letters, digits, _ and -" >&2; exit 1; }
+        tmp=$(mktemp)
+        trap 'rm -f "$tmp"' EXIT
+        curl -sfL "$metadataurl" -o "$tmp" || { echo "cannot download $metadataurl" >&2; exit 1; }
+
+        existing=$(api GET "core/applications/?slug=$slug" | field '(r["results"] or [{}])[0].get("provider") or ""')
+        if [[ -n "$existing" ]]; then
+            api DELETE "core/applications/$slug/" >/dev/null
+            api DELETE "providers/saml/$existing/" >/dev/null
+        fi
+        # A provider left over from a failed run, and the certificates the
+        # last import took from the metadata, block the names of a new import.
+        for old in $(api GET "providers/saml/?name=$slug" | field '" ".join(str(p["pk"]) for p in r["results"])'); do
+            api DELETE "providers/saml/$old/" >/dev/null
+        done
+        for kind in Signing Encryption; do
+            kp=$(api GET "crypto/certificatekeypairs/?name=$(printf 'Provider %s - SAML %s Certificate' "$slug" "$kind" | sed 's/ /%20/g')" \
+                | field '(r["results"] or [{}])[0].get("pk") or ""')
+            [[ -z "$kp" ]] || api DELETE "crypto/certificatekeypairs/$kp/" >/dev/null
+        done
+
+        curl -sf -o /dev/null -H "Authorization: Bearer $TOKEN" \
+            -F "name=$slug" \
+            -F "authorization_flow=$(flow default-provider-authorization-implicit-consent)" \
+            -F "invalidation_flow=$(flow default-invalidation-flow)" \
+            -F "file=@$tmp;type=application/xml" \
+            "$API/providers/saml/import_metadata/" \
+            || { echo "authentik could not import the metadata" >&2; exit 1; }
+        provider=$(api GET "providers/saml/?name=$slug" | field 'r["results"][0]["pk"]')
+        claims=http://schemas.xmlsoap.org/ws/2005/05/identity/claims
+        mappings=$(api GET "providers/saml/$provider/" | field 'r["property_mappings"]')
+        for pair in "givenname:split(' ', 1)[0]" "surname:rsplit(' ', 1)[-1]"; do
+            attr="${pair%%:*}"
+            pk=$(api GET "propertymappings/provider/saml/?saml_name=$claims/$attr" \
+                | field '(r["results"] or [{}])[0].get("pk") or ""')
+            if [[ -z "$pk" ]]; then
+                body=$(A="$attr" C="$claims" X="${pair#*:}" python3 -c '
+import json, os
+print(json.dumps({"name": "mpd SAML " + os.environ["A"], "saml_name": os.environ["C"] + "/" + os.environ["A"],
+    "expression": "return request.user.name." + os.environ["X"]}))')
+                pk=$(api POST "propertymappings/provider/saml/" "$body" | field 'r["pk"]')
+            fi
+            mappings=$(M="$mappings" P="$pk" python3 -c '
+import ast, json, os
+print(json.dumps(sorted(set(ast.literal_eval(os.environ["M"])) | {os.environ["P"]})))')
+        done
+        api PATCH "providers/saml/$provider/" "{\"property_mappings\": $mappings, \"logout_method\": \"frontchannel_native\", \"sign_logout_request\": true, \"sign_logout_response\": true}" >/dev/null
+        api POST "core/applications/" \
+            "{\"name\": \"$slug\", \"slug\": \"$slug\", \"provider\": $provider}" >/dev/null
+        echo "SAML application '$slug' created from $metadataurl"
+        # The application URL redirects there, and auth_musaml refuses redirects.
+        echo "IdP metadata: $BASE/api/v3/providers/saml/$provider/metadata/?download"
+        ;;
+    --user)
+        [[ $# -ge 3 ]] || { echo "usage: authentik-admin --user <username> <password> [email] [name]" >&2; exit 1; }
+        username="$2"
+        password="$3"
+        email="${4:-$username@example.com}"
+        name="${5:-Test User}"
+        existing=$(api GET "core/users/?username=$username" | field '(r["results"] or [{}])[0].get("pk") or ""')
+        [[ -z "$existing" ]] || api DELETE "core/users/$existing/" >/dev/null
+        body=$(U="$username" E="$email" N="$name" python3 -c '
+import json, os
+print(json.dumps({"username": os.environ["U"], "email": os.environ["E"], "name": os.environ["N"], "is_active": True}))')
+        pk=$(api POST "core/users/" "$body" | field 'r["pk"]')
+        body=$(P="$password" python3 -c 'import json, os; print(json.dumps({"password": os.environ["P"]}))')
+        api POST "core/users/$pk/set_password/" "$body" >/dev/null
+        echo "user '$username' ready"
+        ;;
+    "")
+        sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'
+        ;;
+    *)
+        [[ $# -ge 2 ]] || { echo "usage: authentik-admin <method> <api path> [json body]" >&2; exit 1; }
+        api "$1" "$2" "${3:-}"
+        ;;
+esac

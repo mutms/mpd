@@ -50,7 +50,8 @@ VM mpd-<NNN>  (managed)
     +-- extra service containers 10.163.<NNN>.100–.199  (direct at
                                  <name>.svc: mailpit .100, adminer .102,
                                  zitadel .104, keycloak .105,
-                                 authgear .106; a TLS service
+                                 authgear .106, authentik .107;
+                                 a TLS service
                                  also fronts HTTPS at <name>.caddy → .2)
 ```
 
@@ -132,7 +133,7 @@ address `10.162.0.<NNN>`): the third octet of the container subnet, and the firs
 label of the DNS zone. Nothing else varies: the project frontdoor is
 always `.2`, databases take `.10–.99`, extra service containers
 `.100–.199` (each service pins its own octet: mailpit `.100`, adminer
-`.102`, zitadel `.104`, keycloak `.105`, authgear `.106`), and the resolver and the status page answer on
+`.102`, zitadel `.104`, keycloak `.105`, authgear `.106`, authentik `.107`), and the resolver and the status page answer on
 the gateway `.1`. Both `.1` and `.2` are the VM itself — the container
 IPAM range starts at `.10` so netavark can never hand either out.
 

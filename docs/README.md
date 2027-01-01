@@ -51,6 +51,9 @@ per service under [`services/`](services/):
 - [`services/authgear.md`](services/authgear.md) — authgear minimal test IdP:
   `authgear-admin`, SAML differences from the portal, and wiring Moodle
   `auth/musaml` to it.
+- [`services/authentik.md`](services/authentik.md) — authentik test IdP with a
+  full admin UI: `authentik-admin`, the settings single logout needs, and
+  wiring Moodle `auth/musaml` to it.
 
 ## If you're working on mpd itself
 

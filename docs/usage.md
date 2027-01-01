@@ -342,6 +342,7 @@ service such as zitadel also fronts browser-trusted HTTPS at
 | `zitadel`  | `https://zitadel.caddy.<NNN>.mpd.test/`    | Test SAML/OIDC IdP for `auth/saml2` + `auth/oidc`, browser-trusted HTTPS via the frontdoor. Admin password `MPD_ZITADEL_ADMIN_PASSWORD` (default `Password1!`). Full wiring in [services/zitadel.md](services/zitadel.md).              |
 | `keycloak` | `https://keycloak.caddy.<NNN>.mpd.test/`   | Test SAML/OIDC IdP, the one most sites self-host. Admin `admin`, password `MPD_KEYCLOAK_ADMIN_PASSWORD` (default `Password1!`). Driven from the CLI with `keycloak-admin`. Full wiring in [services/keycloak.md](services/keycloak.md). |
 | `authgear` | `https://authgear.caddy.<NNN>.mpd.test/`   | Minimal test SAML IdP, no admin portal. Driven from the CLI with `authgear-admin`. Full wiring in [services/authgear.md](services/authgear.md). |
+| `authentik` | `https://authentik.caddy.<NNN>.mpd.test/` | Test SAML/OIDC IdP with a full admin UI. Admin `akadmin`, password `MPD_AUTHENTIK_ADMIN_PASSWORD` (default `Password1!`). Driven from the CLI with `authentik-admin`. Full wiring in [services/authentik.md](services/authentik.md). |
 | `adminer`  | `http://adminer.svc.<NNN>.mpd.test:8080/`  | DB web UI; the portal offers pre-filled per-project links.                                                                                                                                                                              |
 
 Autostart services survive reboots (`mpd --vm-start` reconciles them);

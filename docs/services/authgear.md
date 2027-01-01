@@ -53,8 +53,9 @@ secrets file.
 
 What differs from a service provider set up in the Authgear portal:
 
-- The portal has no attribute settings. A service provider from the portal sends only
-  `sub` and the NameID, which is the user ID, the email address or the phone number.
+- The portal's SAML form has no attribute settings, they are added under Advanced, Edit
+  Config. Without them a service provider sends only `sub` and the NameID, which is the
+  user ID, the email address or the phone number.
 - The IdP entity ID comes from `SAML_IDP_ENTITY_ID_TEMPLATE`, default
   `urn:<app id>.localhost`. The service sets it to the public origin.
 - The metadata, login and logout URLs all end with the client ID:

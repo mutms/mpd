@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `authentik` extra service, a test SAML/OIDC identity provider with a full
+  admin UI at `https://authentik.caddy.<NNN>.mpd.test/`, and the
+  `authentik-admin` helper to create users and SAML applications. See
+  `docs/services/authentik.md`.
 - `authgear` extra service, a minimal test SAML identity provider at
   `https://authgear.caddy.<NNN>.mpd.test/` with no admin portal, and the
   `authgear-admin` helper to create users and SAML service providers. See
