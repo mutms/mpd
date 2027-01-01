@@ -54,6 +54,9 @@ per service under [`services/`](services/):
 - [`services/authentik.md`](services/authentik.md) — authentik test IdP with a
   full admin UI: `authentik-admin`, the settings single logout needs, and
   wiring Moodle `auth/musaml` to it.
+- [`services/shibboleth.md`](services/shibboleth.md) — Shibboleth IdP, the
+  university one: `service-shibboleth-admin`, the test configuration, and
+  wiring Moodle `auth/musaml` to it.
 
 ## If you're working on mpd itself
 

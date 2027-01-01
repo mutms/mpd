@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `shibboleth` extra service, a Shibboleth IdP 5.3 for SAML tests at
+  `https://shibboleth.caddy.<NNN>.mpd.test/`, built on the InCommon image with
+  a file based test configuration, and the `service-shibboleth-admin` helper
+  to add users and service providers. See `docs/services/shibboleth.md`.
 - `authentik` extra service, a test SAML/OIDC identity provider with a full
   admin UI at `https://authentik.caddy.<NNN>.mpd.test/`, and the
   `authentik-admin` helper to create users and SAML applications. See

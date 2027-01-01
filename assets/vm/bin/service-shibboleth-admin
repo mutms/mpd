@@ -1,0 +1,93 @@
+#!/bin/bash
+# Tool: admin CLI for the shibboleth service, for humans and for agents.
+#
+# The test IdP has no admin UI: users are lines in /data/users.htpasswd and
+# entries in /data/users.json, service providers are metadata files in
+# /data/sp, all on the service volume.
+#
+# Usage:
+#   service-shibboleth-admin --saml-sp <sp metadata url>
+#                                  register or refresh a service provider
+#   service-shibboleth-admin --remove-sp <entity id>
+#                                  remove a service provider
+#   service-shibboleth-admin --user <username> <password> <email> <first name> <last name>
+#                                  create or reset a test user
+#   service-shibboleth-admin --list
+#                                  list users and service providers
+#
+# See docs/services/shibboleth.md.
+set -euo pipefail
+
+CONTAINER=mpd-svc-shibboleth
+
+if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
+    echo "shibboleth service is not installed, run: mpd --service-start=shibboleth" >&2
+    exit 1
+fi
+
+in_container() { sudo podman exec -i "$CONTAINER" "$@"; }
+
+# The dynamic metadata provider finds a service provider by the SHA-1 of its
+# entity ID; a reload drops what it cached, a missing file included.
+sp_file() { printf '/data/sp/%s.xml' "$(printf '%s' "$1" | sha1sum | cut -d' ' -f1)"; }
+reload_sp() {
+    in_container curl -sSf -o /dev/null \
+        'http://localhost:8080/idp/profile/admin/reload-service?id=shibboleth.MetadataResolverService'
+}
+
+case "${1:-}" in
+    --saml-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --saml-sp <sp metadata url>" >&2; exit 2; }
+        metadata=$(curl -sSf "$2")
+        entityid=$(printf '%s' "$metadata" | python3 -c '
+import sys, xml.etree.ElementTree as ET
+print(ET.fromstring(sys.stdin.buffer.read()).get("entityID") or "")')
+        [[ -n "$entityid" ]] || { echo "no entityID in $2" >&2; exit 1; }
+        printf '%s' "$metadata" | in_container sh -c "cat > '$(sp_file "$entityid")'"
+        reload_sp
+        echo "registered $entityid"
+        echo "IdP metadata: https://$(sudo podman exec "$CONTAINER" printenv MPD_HOSTNAME)/idp/shibboleth"
+        ;;
+    --remove-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --remove-sp <entity id>" >&2; exit 2; }
+        in_container rm -f "$(sp_file "$2")"
+        reload_sp
+        echo "removed $2"
+        ;;
+    --user)
+        [[ $# -eq 6 ]] || { echo "usage: $0 --user <username> <password> <email> <first name> <last name>" >&2; exit 2; }
+        # {SHA} is weak, but it is what the htpasswd validator reads without
+        # extra tools, and these are test accounts.
+        hash=$(printf '%s' "$3" | openssl dgst -sha1 -binary | base64)
+        in_container python3 - "$2" "$hash" "$4" "$5" "$6" <<'PY'
+import json, secrets, sys
+username, hash, mail, given, surname = sys.argv[1:]
+lines = [l for l in open('/data/users.htpasswd').read().splitlines()
+         if l and l.split(':', 1)[0] != username]
+lines.append(f'{username}:{{SHA}}{hash}')
+open('/data/users.htpasswd', 'w').write('\n'.join(lines) + '\n')
+users = json.load(open('/data/users.json'))
+# The subject ID stays when a user is reset, like a directory's permanent id.
+subject = users.get(username, {}).get('subjectId') or secrets.token_hex(16)
+users[username] = {'mail': mail, 'givenName': given, 'sn': surname,
+                   'displayName': f'{given} {surname}', 'subjectId': subject}
+json.dump(users, open('/data/users.json', 'w'), indent=2)
+PY
+        echo "user $2 ready"
+        ;;
+    --list)
+        in_container python3 - <<'PY'
+import glob, json, xml.etree.ElementTree as ET
+print('users:')
+for name, user in json.load(open('/data/users.json')).items():
+    print(f"  {name}  {user['mail']}  {user['displayName']}")
+print('service providers:')
+for path in sorted(glob.glob('/data/sp/*.xml')):
+    print('  ' + ET.parse(path).getroot().get('entityID'))
+PY
+        ;;
+    *)
+        sed -n '9,16p' "$0" | sed 's/^# \{0,1\}//'
+        exit 2
+        ;;
+esac

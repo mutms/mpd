@@ -833,6 +833,13 @@ published from the registry in advance, install state aside:
   bootstrap variables; the `authentik-admin` helper is in
   [`services/authentik.md`](services/authentik.md).
 
+- `shibboleth` — `.108`, HTTPS at `https://shibboleth.caddy.<NNN>.mpd.test/`.
+  A Shibboleth IdP (Java, Tomcat), built from the InCommon/Internet2 image
+  with a test configuration in `assets/services/shibboleth`: no LDAP and no
+  database, users and service providers are files on the volume, keys are
+  generated on first start. The `service-shibboleth-admin` helper is in
+  [`services/shibboleth.md`](services/shibboleth.md).
+
 A service is one container. A service that needs a database sets `DB` to an
 engine tag (`postgres:17`): on start, `cli` brings up that shared database
 server and creates the database and user `svc_<name>`, as `mpd start` does for

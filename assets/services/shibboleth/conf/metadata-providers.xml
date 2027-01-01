@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- mpd: service providers are files in /data/sp named by the lowercase hex
+     SHA-1 of their entity ID, with .xml; service-shibboleth-admin writes them. -->
+<MetadataProvider id="ShibbolethMetadata" xsi:type="ChainingMetadataProvider"
+    xmlns="urn:mace:shibboleth:2.0:metadata"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="urn:mace:shibboleth:2.0:metadata http://shibboleth.net/schema/idp/shibboleth-metadata.xsd">
+
+    <MetadataProvider id="mpd-sp" xsi:type="LocalDynamicMetadataProvider"
+        sourceDirectory="/data/sp" />
+
+</MetadataProvider>

@@ -176,7 +176,7 @@ The binary is Go, built from `go/` into `bin/mpd` by `make install`:
   portal, systemd units on the VM)
 - `go/internal/project/` — project scaffolding, env mutation, certs, rescan
 - `go/internal/service/` — optional extra service containers (mailpit,
-  adminer, zitadel, keycloak, authgear, authentik): registry +
+  adminer, zitadel, keycloak, authgear, authentik, shibboleth): registry +
   lifecycle
 - `go/internal/web/` — the status page `mpd --web` serves, behind the
   VM's caddy

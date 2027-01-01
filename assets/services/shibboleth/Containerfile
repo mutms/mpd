@@ -1,0 +1,32 @@
+# mpd shibboleth service — a Shibboleth IdP for SAML tests.
+#
+# The InCommon/Internet2 Shibboleth IdP image (Tomcat, Java 17) with a test
+# configuration: no LDAP, passwords in an htpasswd file and attributes in a
+# JSON file, both on the service volume and written by
+# service-shibboleth-admin. Service providers are registered by dropping
+# their metadata into /data/sp. Plain HTTP on 8080 behind the mpd
+# frontdoor. Not for real accounts.
+#
+# Bump the tag together with the image version and Revision in
+# go/internal/services/shibboleth.go.
+
+FROM docker.io/i2incommon/shib-idp:5.3.0_20261202_rocky10_multiarch
+
+COPY server.xml /usr/local/tomcat/conf/server.xml
+COPY conf/ /opt/shibboleth-idp/conf/
+
+# Keys, users and service providers live on the volume; the image keeps
+# the upstream secrets.properties as a template for the first start.
+RUN cd /opt/shibboleth-idp && \
+    cp credentials/secrets.properties conf/mpd-secrets.properties.dist && \
+    rm -rf credentials && ln -s /data/credentials credentials && \
+    cp conf/idp.properties conf/idp.properties.dist && \
+    sed -i 's|^\(\s*\)<ref bean="shibboleth.LDAPValidator" />|\1<bean parent="shibboleth.HTPasswdValidator" p:resource="/data/users.htpasswd" />|' \
+        conf/authn/password-authn-config.xml && \
+    grep -q '/data/users.htpasswd' conf/authn/password-authn-config.xml
+
+COPY mpd-entrypoint.sh /usr/local/bin/mpd-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/mpd-entrypoint.sh
+
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/mpd-entrypoint.sh"]

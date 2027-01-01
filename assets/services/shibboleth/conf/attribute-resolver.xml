@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- mpd: attributes come from /data/users.json, keyed by username, which
+     service-shibboleth-admin writes. The names are the attribute registry
+     ids, encoded as the usual urn:oid SAML names. -->
+<AttributeResolver
+        xmlns="urn:mace:shibboleth:2.0:resolver"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="urn:mace:shibboleth:2.0:resolver http://shibboleth.net/schema/idp/shibboleth-attribute-resolver.xsd">
+
+    <AttributeDefinition id="uid" xsi:type="PrincipalName" />
+
+    <AttributeDefinition id="mail" xsi:type="Simple">
+        <InputDataConnector ref="users" attributeNames="mail" />
+    </AttributeDefinition>
+
+    <AttributeDefinition id="givenName" xsi:type="Simple">
+        <InputDataConnector ref="users" attributeNames="givenName" />
+    </AttributeDefinition>
+
+    <AttributeDefinition id="sn" xsi:type="Simple">
+        <InputDataConnector ref="users" attributeNames="sn" />
+    </AttributeDefinition>
+
+    <AttributeDefinition id="displayName" xsi:type="Simple">
+        <InputDataConnector ref="users" attributeNames="displayName" />
+    </AttributeDefinition>
+
+    <AttributeDefinition id="eduPersonPrincipalName" xsi:type="Scoped" scope="%{idp.scope}">
+        <InputAttributeDefinition ref="uid" />
+    </AttributeDefinition>
+
+    <AttributeDefinition id="samlSubjectID" xsi:type="Scoped" scope="%{idp.scope}">
+        <InputDataConnector ref="users" attributeNames="subjectId" />
+    </AttributeDefinition>
+
+    <AttributeDefinition id="samlPairwiseID" xsi:type="Scoped" scope="%{idp.scope}">
+        <InputDataConnector ref="computed" attributeNames="computedId" />
+    </AttributeDefinition>
+
+    <DataConnector id="computed" xsi:type="ComputedId" generatedAttributeID="computedId"
+            salt="%{idp.persistentId.salt}" algorithm="%{idp.persistentId.algorithm:SHA}" encoding="BASE32">
+        <InputDataConnector ref="users" attributeNames="subjectId" />
+    </DataConnector>
+
+    <DataConnector id="users" xsi:type="ScriptedDataConnector">
+        <Script><![CDATA[
+            var IdPAttribute = Java.type("net.shibboleth.idp.attribute.IdPAttribute");
+            var StringAttributeValue = Java.type("net.shibboleth.idp.attribute.StringAttributeValue");
+            var Files = Java.type("java.nio.file.Files");
+            var Paths = Java.type("java.nio.file.Paths");
+            var JString = Java.type("java.lang.String");
+            var users = JSON.parse(new JString(Files.readAllBytes(Paths.get("/data/users.json")), "UTF-8"));
+            var user = users[resolutionContext.getPrincipal()];
+            if (user) {
+                for (var name in user) {
+                    var attribute = new IdPAttribute(name);
+                    attribute.setValues(Java.to([new StringAttributeValue(user[name])], "java.util.List"));
+                    connectorResults.add(attribute);
+                }
+            }
+        ]]></Script>
+    </DataConnector>
+
+</AttributeResolver>
