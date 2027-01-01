@@ -35,14 +35,19 @@ in 100..254, e.g. `mpd-137`. Snapshot, then run inside the VM:
 bash <(wget -qO- https://raw.githubusercontent.com/mutms/mpd/main/setup/mpd-sandbox-setup.sh)
 ```
 
-Then, for your first Moodle:
+Then open a new terminal, so that it finds the new mpd commands, and set up
+your first Moodle:
 
 ```bash
-mudev clone moodle/release/4.5.12 /srv/projects/m45 && cd $_   # assemble the tree from a recipe
-mpd init                                # register new project
-mpd start                               # configure + start the project
-mdl-install                             # install Moodle
+mudev clone moodle/release/5.3.2 /srv/projects/m53   # assemble the tree from a recipe
+cd /srv/projects/m53
+mpd init                                             # register the project
+mpd start                                            # configure and start it
+mdl-install --agree-license --adminpass='change-me'  # install Moodle
 ```
+
+Firefox and Chromium both open the mpd portal at `https://<NNN>.mpd.test/`
+with your projects; the new site is `https://m53.<NNN>.mpd.test/`.
 
 ## Daily driver: mpd VM
 

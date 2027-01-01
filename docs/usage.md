@@ -24,15 +24,17 @@ Two ways to get a Debian Trixie VM with `mpd` built:
 
 ## `mpd --vm-setup`
 
-SSH into the VM and run:
+Both setups run it for you: `mpd-virt create` and the sandbox script. Inside
+the VM it is safe to re-run any time:
 
 ```bash
 mpd --vm-setup
 ```
 
-Idempotent — safe to re-run any time. Walks you through:
+It walks through:
 
-- generating the local CA at `/var/lib/mpd/conf/caroot/`
+- using the CA pushed by mpd-virt, or generating one in a sandbox, at
+  `/var/lib/mpd/conf/caroot/`
 - installing the CA into the VM's system trust store + Firefox + NSS DB
 - quieting the kernel console to warnings and errors
   (`/etc/sysctl.d/99-mpd-printk.conf`)

@@ -24,65 +24,18 @@ Debian Trixie desktop; you work from the VM's own desktop. Pick
 `mpd-virt` on an Apple-silicon Mac when you want the Mac's own browser
 and IDE to reach `*.mpd.test` directly.
 
-## Prepare the guest: disable in-guest automatic updates
+## Automatic updates
 
-Applies to a sandbox VM you **keep and reuse**. Run these inside the guest, once, while
-preparing it:
+Leave them on. A sandbox browses the web and runs AI agents, it needs the security
+updates Debian installs on its own. They cannot break a bootstrap:
+`bootstrap/20-install-software.sh` runs every `apt-get` with `DPkg::Lock::Timeout=300`
+(override with `MPD_APT_LOCK_TIMEOUT`) and `Acquire::Retries=3`, so an update that holds
+the dpkg lock only makes the run wait. An mpd VM from mpd-virt has no
+`unattended-upgrades`, its timers only refresh the package lists.
 
-```bash
-# Timer-driven updaters — these are what actually install behind your back.
-sudo systemctl disable --now unattended-upgrades
-sudo systemctl mask apt-daily.timer apt-daily-upgrade.timer
-
-# GNOME Software: stop it downloading updates, and stop its background
-# service autostarting at login. The app stays launchable by hand.
-sudo install -d /etc/dconf/db/local.d/locks
-printf 'user-db:user\nsystem-db:local\n' | sudo tee /etc/dconf/profile/user
-printf '[org/gnome/software]\ndownload-updates=false\ndownload-updates-notify=false\n' \
-    | sudo tee /etc/dconf/db/local.d/00-mpd-no-auto-updates
-printf '/org/gnome/software/download-updates\n/org/gnome/software/download-updates-notify\n' \
-    | sudo tee /etc/dconf/db/local.d/locks/mpd-no-auto-updates
-sudo dconf update
-mkdir -p ~/.config/autostart
-{ cat /etc/xdg/autostart/org.gnome.Software.desktop; echo 'Hidden=true'; } \
-    > ~/.config/autostart/org.gnome.Software.desktop
-```
-
-> **Do not `systemctl mask packagekit`.** It looks like the obvious
-> lever and it is a trap. `packagekit.service` is `static` and
-> D-Bus-activated (`/usr/share/dbus-1/services/org.freedesktop.PackageKit.service`)
-> — it never starts on its own, only when something asks for it.
-> Masking doesn't make those callers quiet, it makes them *fail*:
-> GNOME Software, GNOME Settings, and the GStreamer codec-install
-> prompt each surface
-> `GDBus.Error:org.freedesktop.systemd1.UnitMasked: Unit
-> packagekit.service is masked.` Leave PackageKit unmasked and remove
-> the things that *schedule* it, as above.
-
-Three different things take the dpkg lock out from under a bootstrap:
-
-- **`unattended-upgrades`** runs on a timer and holds the lock the
-  longest, because it actually installs.
-- **`apt-daily.timer` / `apt-daily-upgrade.timer`** run `apt-get
-  update` (and drive unattended-upgrades where it's installed).
-- **`packagekitd`**, activated by GNOME Software's background service
-  at login, grabs the lock just to *check* for updates — which lands
-  exactly when a freshly cloned or freshly installed VM is being
-  bootstrapped. Disabling that autostart is what removes it; masking
-  PackageKit is not.
-
-None of them breaks a bootstrap: `bootstrap/20-install-software.sh` wraps every
-`apt-get` with `DPkg::Lock::Timeout=300` (override with
-`MPD_APT_LOCK_TIMEOUT`) plus `Acquire::Retries=3`, so a competing job
-stalls the run instead of failing it. Worth knowing that Debian's
-built-in 120-second default applies to `apt`, not `apt-get` — which is
-why the wrapper sets it explicitly.
-
-The reason to turn them off anyway is determinism, not speed. Every
-bootstrap runs `apt-get` itself, so a guest that *also* updates itself
-adds nondeterminism without adding currency. Nothing
-in mpd uses PackageKit — but parts of the GNOME desktop do, on demand,
-which is why it stays unmasked and only its schedulers go away.
+Do not `systemctl mask packagekit` to silence GNOME Software. PackageKit is D-Bus
+activated and never starts on its own; masking it makes GNOME Software, GNOME Settings and
+the codec install prompt fail with `Unit packagekit.service is masked`.
 
 ## What's not here
 

@@ -104,7 +104,7 @@ privileged commands per the in-VM rule above.
 
 The host side — VM creation, power, the root CA at
 `~/.mpd-virt/conf/caroot/`, routes, resolver and trust — is the separate
-`mpd-virt` repo (Go, not shell), on macOS and Linux hosts alike. One
+`mpd-virt` repo (Go, not shell), on Apple-silicon Macs. One
 discipline from it matters here because mpd's CA reuse check
 (`go/internal/cli/setup.go`) is the other end of it: **CAs flow host →
 VM only.** The host trust store only ever trusts certificates the host
