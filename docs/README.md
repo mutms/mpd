@@ -57,6 +57,9 @@ per service under [`services/`](services/):
 - [`services/shibboleth.md`](services/shibboleth.md) — Shibboleth IdP, the
   university one: `service-shibboleth-admin`, the test configuration, and
   wiring Moodle `auth/musaml` to it.
+- [`services/simplesamlphp.md`](services/simplesamlphp.md) — SimpleSAMLphp
+  IdP: `service-simplesamlphp-admin`, the test configuration, and wiring
+  Moodle `auth/musaml` to it.
 
 ## If you're working on mpd itself
 

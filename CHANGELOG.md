@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `simplesamlphp` extra service, a SimpleSAMLphp 2.5 IdP for SAML tests at
+  `https://simplesamlphp.caddy.<NNN>.mpd.test/`, configured like the upstream
+  examples, and the `service-simplesamlphp-admin` helper to add users and
+  service providers. See `docs/services/simplesamlphp.md`.
 - `shibboleth` extra service, a Shibboleth IdP 5.3 for SAML tests at
   `https://shibboleth.caddy.<NNN>.mpd.test/`, built on the InCommon image with
   a file based test configuration, and the `service-shibboleth-admin` helper

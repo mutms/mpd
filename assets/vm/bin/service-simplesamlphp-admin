@@ -1,0 +1,80 @@
+#!/bin/bash
+# Tool: admin CLI for the simplesamlphp service, for humans and for agents.
+#
+# Users are entries in /data/users.json, service providers are metadata
+# files in /data/sp, both on the service volume and read at every request.
+#
+# Usage:
+#   service-simplesamlphp-admin --saml-sp <sp metadata url>
+#                                  register or refresh a service provider
+#   service-simplesamlphp-admin --remove-sp <entity id>
+#                                  remove a service provider
+#   service-simplesamlphp-admin --user <username> <password> <email> <first name> <last name>
+#                                  create or reset a test user
+#   service-simplesamlphp-admin --list
+#                                  list users and service providers
+#
+# See docs/services/simplesamlphp.md.
+set -euo pipefail
+
+CONTAINER=mpd-svc-simplesamlphp
+
+if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
+    echo "simplesamlphp service is not installed, run: mpd --service-start=simplesamlphp" >&2
+    exit 1
+fi
+
+in_container() { sudo podman exec -i "$CONTAINER" "$@"; }
+
+sp_file() { printf '/data/sp/%s.xml' "$(printf '%s' "$1" | sha1sum | cut -d' ' -f1)"; }
+
+case "${1:-}" in
+    --saml-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --saml-sp <sp metadata url>" >&2; exit 2; }
+        metadata=$(curl -sSf "$2")
+        entityid=$(printf '%s' "$metadata" | python3 -c '
+import sys, xml.etree.ElementTree as ET
+print(ET.fromstring(sys.stdin.buffer.read()).get("entityID") or "")')
+        [[ -n "$entityid" ]] || { echo "no entityID in $2" >&2; exit 1; }
+        printf '%s' "$metadata" | in_container sh -c "cat > '$(sp_file "$entityid")'"
+        echo "registered $entityid"
+        echo "IdP metadata: https://$(sudo podman exec "$CONTAINER" printenv MPD_HOSTNAME)/simplesaml/module.php/saml/idp/metadata"
+        ;;
+    --remove-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --remove-sp <entity id>" >&2; exit 2; }
+        in_container rm -f "$(sp_file "$2")"
+        echo "removed $2"
+        ;;
+    --user)
+        [[ $# -eq 6 ]] || { echo "usage: $0 --user <username> <password> <email> <first name> <last name>" >&2; exit 2; }
+        in_container php -r '
+[, $username, $password, $mail, $given, $surname] = $argv;
+$users = json_decode(file_get_contents("/data/users.json"), true);
+// The subject ID stays when a user is reset, like a directory keeps its permanent ids.
+$subject = $users[$username]["attributes"]["subjectId"][0] ?? bin2hex(random_bytes(16));
+$users[$username] = ["password" => $password, "attributes" => [
+    "uid" => [$username], "mail" => [$mail], "givenName" => [$given], "sn" => [$surname],
+    "displayName" => ["$given $surname"], "eduPersonPrincipalName" => ["$username@example.org"],
+    "subjectId" => [$subject], "scope" => ["example.org"],
+]];
+file_put_contents("/data/users.json", json_encode($users, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+' "$2" "$3" "$4" "$5" "$6"
+        echo "user $2 ready"
+        ;;
+    --list)
+        in_container php -r '
+echo "users:\n";
+foreach (json_decode(file_get_contents("/data/users.json"), true) as $name => $user) {
+    echo "  $name  {$user["attributes"]["mail"][0]}  {$user["attributes"]["displayName"][0]}\n";
+}
+echo "service providers:\n";
+foreach (glob("/data/sp/*.xml") as $file) {
+    echo "  " . simplexml_load_file($file)["entityID"] . "\n";
+}
+'
+        ;;
+    *)
+        sed -n '9,16p' "$0" | sed 's/^# \{0,1\}//'
+        exit 2
+        ;;
+esac

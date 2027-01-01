@@ -840,6 +840,13 @@ published from the registry in advance, install state aside:
   generated on first start. The `service-shibboleth-admin` helper is in
   [`services/shibboleth.md`](services/shibboleth.md).
 
+- `simplesamlphp` — `.109`, HTTPS at
+  `https://simplesamlphp.caddy.<NNN>.mpd.test/`. A SimpleSAMLphp IdP, the
+  release tarball on the official PHP Apache image with a test configuration
+  in `assets/services/simplesamlphp`. No database, users and service
+  providers are files on the volume. The `service-simplesamlphp-admin` helper
+  is in [`services/simplesamlphp.md`](services/simplesamlphp.md).
+
 A service is one container. A service that needs a database sets `DB` to an
 engine tag (`postgres:17`): on start, `cli` brings up that shared database
 server and creates the database and user `svc_<name>`, as `mpd start` does for

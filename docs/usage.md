@@ -344,6 +344,7 @@ service such as zitadel also fronts browser-trusted HTTPS at
 | `authgear` | `https://authgear.caddy.<NNN>.mpd.test/`   | Minimal test SAML IdP, no admin portal. Driven from the CLI with `service-authgear-admin`. Full wiring in [services/authgear.md](services/authgear.md). |
 | `authentik` | `https://authentik.caddy.<NNN>.mpd.test/` | Test SAML/OIDC IdP with a full admin UI. Admin `akadmin`, password `MPD_AUTHENTIK_ADMIN_PASSWORD` (default `Password1!`). Driven from the CLI with `service-authentik-admin`. Full wiring in [services/authentik.md](services/authentik.md). |
 | `shibboleth` | `https://shibboleth.caddy.<NNN>.mpd.test/` | Shibboleth IdP, the SAML IdP of most universities. No admin UI: users and service providers are added with `service-shibboleth-admin`. Full wiring in [services/shibboleth.md](services/shibboleth.md). |
+| `simplesamlphp` | `https://simplesamlphp.caddy.<NNN>.mpd.test/` | SimpleSAMLphp IdP. Admin pages at `/simplesaml/admin/`, password `MPD_SIMPLESAMLPHP_ADMIN_PASSWORD` (default `Password1!`). Users and service providers are added with `service-simplesamlphp-admin`. Full wiring in [services/simplesamlphp.md](services/simplesamlphp.md). |
 | `adminer`  | `http://adminer.svc.<NNN>.mpd.test:8080/`  | DB web UI; the portal offers pre-filled per-project links.                                                                                                                                                                              |
 
 Autostart services survive reboots (`mpd --vm-start` reconciles them);

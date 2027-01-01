@@ -1,0 +1,33 @@
+# mpd simplesamlphp service — a SimpleSAMLphp IdP for SAML tests.
+#
+# The full release tarball on the official PHP Apache image, with a test
+# configuration close to the upstream examples: exampleauth:UserPass users
+# read from /data/users.json, attributes with urn:oid names (name2oid),
+# subject-id and pairwise-id from the saml:SubjectID and saml:PairwiseID
+# filters, service providers as metadata files in /data/sp. Plain HTTP on
+# port 80 behind the mpd frontdoor. Not for real accounts.
+#
+# Bump SSP_VERSION and SSP_SHA256 together with the image tag and Revision
+# in go/internal/services/simplesamlphp.go.
+
+FROM docker.io/library/php:8.4-apache
+
+ARG SSP_VERSION=2.5.6
+ARG SSP_SHA256=b99ae702f1af5b0645e13ddecf11e7e9954e24988d30c4e34014327d81e55dc3
+
+RUN curl -fsSL -o /tmp/ssp.tgz \
+        "https://github.com/simplesamlphp/simplesamlphp/releases/download/v${SSP_VERSION}/simplesamlphp-${SSP_VERSION}-full.tar.gz" && \
+    echo "${SSP_SHA256}  /tmp/ssp.tgz" | sha256sum -c - && \
+    mkdir /var/simplesamlphp && \
+    tar xzf /tmp/ssp.tgz --strip-components=1 -C /var/simplesamlphp && \
+    rm /tmp/ssp.tgz && \
+    cp /var/simplesamlphp/config/config.php.dist /var/simplesamlphp/config/config.dist.php
+
+COPY config/ /var/simplesamlphp/config/
+COPY metadata/ /var/simplesamlphp/metadata/
+COPY apache.conf /etc/apache2/sites-available/000-default.conf
+COPY mpd-entrypoint.sh /usr/local/bin/mpd-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/mpd-entrypoint.sh
+
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/mpd-entrypoint.sh"]
