@@ -4,7 +4,8 @@
 # user-contributed and ships Alpine/musl, whose libpq fails to resolve
 # multi-label hostnames like `postgres-latest.db.<zone>`. glibc works.
 #
-# Adminer is a single PHP file; bump ADMINER_VERSION to refresh.
+# Adminer is a single PHP file; bump ADMINER_VERSION to refresh, together with
+# the image tag and Revision in go/internal/services/adminer.go.
 
 FROM docker.io/library/debian:trixie
 
@@ -18,7 +19,7 @@ RUN apt-get update && \
         curl && \
     rm -rf /var/lib/apt/lists/*
 
-ARG ADMINER_VERSION=6.3.2
+ARG ADMINER_VERSION=6.3.4
 RUN mkdir -p /var/www/html && \
     curl -fsSL "https://github.com/vrana/adminer/releases/download/v${ADMINER_VERSION}/adminer-${ADMINER_VERSION}.php" \
         -o /var/www/html/index.php

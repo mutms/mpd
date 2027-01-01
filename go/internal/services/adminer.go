@@ -15,9 +15,9 @@ func init() {
 	service.Register(service.Service{
 		Name:         "adminer",
 		HostOctet:    102,
-		Image:        "localhost/mpd-adminer:latest",
+		Image:        "localhost/mpd-adminer:6.3.4", // tag follows ADMINER_VERSION in the Containerfile
 		BuildContext: "adminer",
-		Revision:     "9",
+		Revision:     "10",
 		Port:         8080,
 		LinkFn:       adminerProjectLinks,
 	})

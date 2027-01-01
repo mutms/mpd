@@ -34,7 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated Go dependencies.
 - Updated htmx to 2.0.11.
 - Mailpit is pinned to v1.35.1 instead of `latest`.
-- Updated Adminer to 6.3.2, Zitadel to v4.22.0 and Keycloak to 26.8.2.
+- The Adminer image is tagged with its Adminer version instead of `latest`.
+- Updated Adminer to 6.3.4, Zitadel to v4.23.2 and Keycloak to 26.8.4.
 
 ### Fixed
 

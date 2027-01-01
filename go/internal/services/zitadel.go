@@ -21,7 +21,7 @@ import (
 func init() {
 	const (
 		name      = "zitadel"
-		image     = "ghcr.io/zitadel/zitadel:v4.22.0"
+		image     = "ghcr.io/zitadel/zitadel:v4.23.2"
 		dbEngine  = "postgres"
 		dbVersion = "17"
 		masterKey = "MpdZitadelDevMasterKey0123456789" // exactly 32 chars
@@ -84,7 +84,7 @@ func init() {
 		Name:         name,
 		HostOctet:    104,
 		Image:        image,
-		Revision:     "6",
+		Revision:     "7",
 		Port:         8080,
 		TLS:          true,
 		FrontdoorH2C: true,
