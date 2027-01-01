@@ -1,0 +1,139 @@
+#!/bin/bash
+# Tool: admin CLI for the cas service, for humans and for agents.
+#
+# Users are entries in /data/users.json, service providers are JSON service
+# definitions in /data/services naming the SP metadata URL, both on the
+# service volume. CAS picks up changes within seconds.
+#
+# Usage:
+#   service-cas-admin --saml-sp <sp metadata url>
+#                                  register the metadata URL, fetched again after a second
+#   service-cas-admin --remove-sp <sp metadata url>
+#                                  remove a service provider
+#   service-cas-admin --user <username> <password> <email> <first name> <last name>
+#                                  create or reset a test user
+#   service-cas-admin --list
+#                                  list users and service providers
+#
+# See docs/services/cas.md.
+set -euo pipefail
+
+CONTAINER=mpd-svc-cas
+
+if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
+    echo "cas service is not installed, run: mpd --service-start=cas" >&2
+    exit 1
+fi
+
+in_container() { sudo podman exec -i "$CONTAINER" "$@"; }
+
+# The numeric service id CAS wants, stable per metadata URL.
+sp_id() { printf '%d' "0x$(printf '%s' "$1" | sha1sum | cut -c1-7)"; }
+
+case "${1:-}" in
+    --saml-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --saml-sp <sp metadata url>" >&2; exit 2; }
+        metadata=$(curl -sSf "$2")
+        entityid=$(printf '%s' "$metadata" | python3 -c '
+import sys, xml.etree.ElementTree as ET
+print(ET.fromstring(sys.stdin.buffer.read()).get("entityID") or "")')
+        [[ -n "$entityid" ]] || { echo "no entityID in $2" >&2; exit 1; }
+        id=$(sp_id "$2")
+        # The URL, not the document: CAS fetches it again once the cached
+        # copy is a second old, so a new SP certificate is seen at once.
+        python3 - "$entityid" "$2" "$id" <<'PY' | in_container sh -c "cat > /data/services/mpd-$id.json"
+import json, sys
+entityid, url, id = sys.argv[1], sys.argv[2], int(sys.argv[3])
+# Any entity ID the metadata URL publishes, Moodle test sites add a query string.
+base = url.split("?")[0]
+names = {
+    "mail": "urn:oid:0.9.2342.19200300.100.1.3",
+    "givenName": "urn:oid:2.5.4.42",
+    "sn": "urn:oid:2.5.4.4",
+    "displayName": "urn:oid:2.16.840.1.113730.3.1.241",
+    "eduPersonPrincipalName": "urn:oid:1.3.6.1.4.1.5923.1.1.1.6",
+    "subjectId": "urn:oasis:names:tc:SAML:attribute:subject-id",
+}
+print(json.dumps({
+    "@class": "org.apereo.cas.support.saml.services.SamlRegisteredService",
+    "serviceId": "^\\Q" + base + "\\E(\\?.*)?$",
+    "name": "mpd",
+    "id": id,
+    "description": url,
+    "metadataLocation": url,
+    "metadataExpirationDuration": "PT1S",
+    # CAS signs only the response by default, musaml wants signed assertions.
+    "signAssertions": True,
+    # Logout messages are unsigned by default, musaml rejects those.
+    "signLogoutRequest": True,
+    "signLogoutResponse": True,
+    # The default back-channel logout never reaches the browser session.
+    "logoutType": "FRONT_CHANNEL",
+    "attributeReleasePolicy": {
+        "@class": "org.apereo.cas.services.ReturnMappedAttributeReleasePolicy",
+        "allowedAttributes": {"@class": "java.util.TreeMap", **names},
+    },
+    "attributeNameFormats": {"@class": "java.util.HashMap", **{n: "uri" for n in names.values()}},
+}, indent=2))
+PY
+        echo "registered $entityid, metadata fetched from $2"
+        echo "IdP metadata: https://$(sudo podman exec "$CONTAINER" printenv MPD_HOSTNAME)/cas/idp/metadata"
+        ;;
+    --remove-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --remove-sp <sp metadata url>" >&2; exit 2; }
+        in_container rm -f "/data/services/mpd-$(sp_id "$2").json"
+        echo "removed $2"
+        ;;
+    --user)
+        [[ $# -eq 6 ]] || { echo "usage: $0 --user <username> <password> <email> <first name> <last name>" >&2; exit 2; }
+        users=$(in_container cat /data/users.json)
+        printf '%s' "$users" | python3 -c '
+import json, secrets, sys
+username, password, mail, given, surname = sys.argv[1:]
+users = json.load(sys.stdin)
+def value(v):
+    return ["java.util.List", [v]]
+# The subject ID stays when a user is reset, like a directory keeps its permanent ids.
+old = users.get(username, {}).get("attributes", {}).get("subjectId")
+subject = old[1][0] if old else secrets.token_hex(16) + "@example.org"
+users[username] = {
+    "@class": "org.apereo.cas.adaptors.generic.CasUserAccount",
+    "password": password,
+    "attributes": {
+        "@class": "java.util.LinkedHashMap",
+        "mail": value(mail), "givenName": value(given), "sn": value(surname),
+        "displayName": value(given + " " + surname),
+        "eduPersonPrincipalName": value(username + "@example.org"),
+        "subjectId": value(subject),
+    },
+    "status": "OK",
+}
+print(json.dumps(users, indent=2))
+' "$2" "$3" "$4" "$5" "$6" | in_container sh -c 'cat > /data/users.json.new && mv /data/users.json.new /data/users.json'
+        echo "user $2 ready"
+        ;;
+    --list)
+        echo "users:"
+        in_container cat /data/users.json | python3 -c '
+import json, sys
+for name, user in json.load(sys.stdin).items():
+    if name != "@class":
+        a = user["attributes"]
+        print("  " + name + "  " + a["mail"][1][0] + "  " + a["displayName"][1][0])'
+        echo "service providers:"
+        in_container sh -c 'cat /data/services/*.json 2>/dev/null' | python3 -c '
+import json, sys
+text = sys.stdin.read()
+dec, i = json.JSONDecoder(), 0
+while i < len(text):
+    if text[i].isspace():
+        i += 1
+        continue
+    sp, i = dec.raw_decode(text, i)
+    print("  " + sp["metadataLocation"] + " (fetched)")'
+        ;;
+    *)
+        sed -n '9,16p' "$0" | sed 's/^# \{0,1\}//'
+        exit 2
+        ;;
+esac

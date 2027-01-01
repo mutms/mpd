@@ -60,6 +60,8 @@ per service under [`services/`](services/):
 - [`services/simplesamlphp.md`](services/simplesamlphp.md) — SimpleSAMLphp
   IdP: `service-simplesamlphp-admin`, the test configuration, and wiring
   Moodle `auth/musaml` to it.
+- [`services/cas.md`](services/cas.md) — Apereo CAS as a SAML2 IdP:
+  `service-cas-admin`, the custom build, and wiring Moodle `auth/musaml` to it.
 
 ## If you're working on mpd itself
 

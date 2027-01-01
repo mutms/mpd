@@ -1,0 +1,39 @@
+# mpd cas service — an Apereo CAS server acting as a SAML2 identity provider.
+#
+# The official apereo/cas image has no SAML IdP module, so the war is built
+# here from the CAS overlay template (pinned commit of the 8.0 branch) with
+# three extra modules: saml-idp, json-service-registry (service providers
+# as JSON files) and generic (users with passwords and attributes in a JSON
+# file). Users, service providers and the SAML keys live on the service
+# volume and are written by service-cas-admin. Plain HTTP on 8080 behind
+# the mpd frontdoor. Not for real accounts.
+#
+# The first build downloads Gradle and the CAS libraries and takes several
+# minutes. Bump CAS_VERSION together with OVERLAY_COMMIT, its checksum, the
+# image version and Revision in go/internal/services/cas.go.
+
+FROM docker.io/azul/zulu-openjdk:25 AS build
+
+ARG CAS_VERSION=8.0.7
+ARG OVERLAY_COMMIT=db152f2002799ca4a265e3c7ed8bf11f89b85c25
+
+ADD --checksum=sha256:d58a05eae2312099665591d73216002570818439f7d499e2c2fb596fb887a0ee \
+    https://github.com/apereo/cas-overlay-template/archive/${OVERLAY_COMMIT}.tar.gz /tmp/overlay.tar.gz
+
+WORKDIR /cas-overlay
+RUN tar xzf /tmp/overlay.tar.gz --strip-components=1 && \
+    grep -qx "cas.version=${CAS_VERSION}" gradle.properties && \
+    chmod 0755 gradlew && \
+    ./gradlew clean build --no-daemon -Pexecutable=false \
+        -PcasModules=saml-idp,json-service-registry,generic && \
+    cp build/libs/cas.war /cas.war
+
+FROM docker.io/azul/zulu-openjdk:25-jre-headless
+
+COPY --from=build /cas.war /opt/cas/cas.war
+COPY cas.properties /etc/cas/config/cas.properties
+COPY mpd-entrypoint.sh /usr/local/bin/mpd-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/mpd-entrypoint.sh
+
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/mpd-entrypoint.sh"]

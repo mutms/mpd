@@ -847,6 +847,14 @@ published from the registry in advance, install state aside:
   providers are files on the volume. The `service-simplesamlphp-admin` helper
   is in [`services/simplesamlphp.md`](services/simplesamlphp.md).
 
+- `cas` — `.110`, HTTPS at `https://cas.caddy.<NNN>.mpd.test/cas/`. An
+  Apereo CAS server acting as a SAML2 IdP (Java, embedded Tomcat). The
+  official image has no SAML module, so `assets/services/cas` builds the war
+  from the CAS overlay template with Gradle; the first build takes several
+  minutes. No database, users and service providers are JSON files on the
+  volume. The `service-cas-admin` helper is in
+  [`services/cas.md`](services/cas.md).
+
 A service is one container. A service that needs a database sets `DB` to an
 engine tag (`postgres:17`): on start, `cli` brings up that shared database
 server and creates the database and user `svc_<name>`, as `mpd start` does for

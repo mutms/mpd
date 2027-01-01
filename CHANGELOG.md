@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `cas` extra service, an Apereo CAS 8.0 server acting as a SAML2 IdP for SAML
+  tests at `https://cas.caddy.<NNN>.mpd.test/cas/`, built from the CAS overlay
+  template with the SAML IdP module, and the `service-cas-admin` helper to add
+  users and service providers. See `docs/services/cas.md`.
 - `simplesamlphp` extra service, a SimpleSAMLphp 2.5 IdP for SAML tests at
   `https://simplesamlphp.caddy.<NNN>.mpd.test/`, configured like the upstream
   examples, and the `service-simplesamlphp-admin` helper to add users and
