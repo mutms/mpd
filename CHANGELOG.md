@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tests at `https://wso2.caddy.<NNN>.mpd.test/`, and the `service-wso2-admin`
   helper to add users and service providers over the REST API. See
   `docs/services/wso2.md`.
+- `casdoor` extra service, Casdoor 4.39 acting as a SAML2 IdP for SAML tests at
+  `https://casdoor.caddy.<NNN>.mpd.test/`, the official image with SQLite, and the
+  `service-casdoor-admin` helper to add users and service providers over the API.
+  See `docs/services/casdoor.md`.
 - `cas` extra service, an Apereo CAS 8.0 server acting as a SAML2 IdP for SAML
   tests at `https://cas.caddy.<NNN>.mpd.test/cas/`, built from the CAS overlay
   template with the SAML IdP module, and the `service-cas-admin` helper to add

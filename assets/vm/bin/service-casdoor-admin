@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+# Tool: admin CLI for the casdoor service, for humans and for agents.
+#
+# Drives the API of Casdoor as built-in/admin: service providers are
+# applications, users live in the organization "mpd" (users of the built-in
+# organization would be Casdoor administrators). The web UI shows the same.
+#
+# Usage:
+#   service-casdoor-admin --saml-sp <sp metadata url>
+#                                  register or re-register a service provider from its metadata
+#   service-casdoor-admin --remove-sp <sp metadata url>
+#                                  remove a service provider
+#   service-casdoor-admin --user <username> <password> <email> <first name> <last name>
+#                                  create or reset a test user
+#   service-casdoor-admin --list
+#                                  list users and service providers
+#
+# See docs/services/casdoor.md.
+
+import hashlib
+import http.cookiejar
+import json
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+CONTAINER = "mpd-svc-casdoor"
+ORGANIZATION = "mpd"
+MD = "{urn:oasis:names:tc:SAML:2.0:metadata}"
+POST_BINDING = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
+REDIRECT_BINDING = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
+
+
+def usage():
+    with open(__file__) as f:
+        lines = f.read().splitlines()[8:16]
+    print("\n".join(line[2:] for line in lines), file=sys.stderr)
+    sys.exit(2)
+
+
+def container_env(name):
+    try:
+        return subprocess.run(["sudo", "podman", "exec", CONTAINER, "printenv", name],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    except subprocess.CalledProcessError:
+        sys.exit("casdoor service is not running, run: mpd --service-start=casdoor")
+
+
+base = container_env("origin")
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def api(path, body=None, allow=()):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base + "/api/" + path, data=data, headers={"Content-Type": "application/json"})
+    answer = json.load(opener.open(req))
+    if answer.get("status") != "ok" and answer.get("code") not in allow:
+        sys.exit(f"casdoor {path}: {answer.get('msg')}")
+    return answer.get("data")
+
+
+def login():
+    api("login", {"application": "app-built-in", "organization": "built-in", "username": "admin",
+                  "password": container_env("initAdminPassword"), "type": "login", "signinMethod": "Password"})
+
+
+def app_name(url):
+    return "mpd-" + hashlib.sha1(url.encode()).hexdigest()[:10]
+
+
+def ensure_organization():
+    if api(f"get-organization?id=admin/{ORGANIZATION}"):
+        return
+    org = api("get-organization?id=admin/built-in")
+    org.update({"name": ORGANIZATION, "displayName": "mpd test users", "defaultApplication": ""})
+    api("add-organization", org)
+
+
+def remove_app(name):
+    old = api(f"get-application?id=admin/{name}")
+    if old:
+        api("delete-application", old)
+
+
+def sp_endpoints(url):
+    root = ET.fromstring(urllib.request.urlopen(url).read())
+    sp = root.find(MD + "SPSSODescriptor")
+    if sp is None:
+        sys.exit(f"{url} is not service provider metadata")
+    acs = [e for e in sp.findall(MD + "AssertionConsumerService") if e.get("Binding") == POST_BINDING]
+    slo = [e for e in sp.findall(MD + "SingleLogoutService") if e.get("Binding") == REDIRECT_BINDING]
+    if not acs:
+        sys.exit(f"{url} has no HTTP-POST assertion consumer service")
+    return root.get("entityID"), acs[0].get("Location"), slo[0].get("Location") if slo else ""
+
+
+def saml_sp(url):
+    entityid, acs, slo = sp_endpoints(url)
+    name = app_name(url)
+    login()
+    ensure_organization()
+    remove_app(name)
+    # A copy of the built-in application, as the web UI makes them.
+    app = api("get-application?id=admin/app-built-in")
+    for key in ("createdTime", "clientId", "clientSecret", "providers", "organizationObj"):
+        app.pop(key, None)
+    app.update({
+        "name": name,
+        "displayName": url,
+        "organization": ORGANIZATION,
+        "enableSignUp": False,
+        "signinMethods": [{"name": "Password", "displayName": "Password", "rule": "All"}],
+        "redirectUris": [entityid],
+        "samlReplyUrl": acs,
+        "samlSingleLogoutUrl": slo,
+        # The permanent user id as NameID, SHA-256, exclusive C14N 1.0 and
+        # signed assertions, which php-saml needs.
+        "samlNameIdTemplate": "$user.id",
+        "samlHashAlgorithm": "SHA256",
+        "enableSamlC14n10": True,
+        "enableSamlAssertionSignature": True,
+    })
+    api("add-application", app)
+    print(f"registered {url} as {name}")
+    print(f"IdP metadata: {base}/api/saml/metadata?application=admin/{name}")
+
+
+def user(username, password, mail, first, last):
+    login()
+    ensure_organization()
+    fields = {"owner": ORGANIZATION, "name": username, "email": mail, "firstName": first, "lastName": last,
+              "displayName": f"{first} {last}", "type": "normal-user"}
+    uid = f"{ORGANIZATION}/{username}"
+    if api(f"get-user?id={urllib.parse.quote(uid)}"):
+        # A reset keeps the user, so the user id stays.
+        api(f"update-user?columns=email,first_name,last_name,display_name&id={urllib.parse.quote(uid)}", fields)
+        form = urllib.parse.urlencode({"userOwner": ORGANIZATION, "userName": username, "newPassword": password})
+        answer = json.load(opener.open(base + "/api/set-password", data=form.encode()))
+        if answer.get("status") != "ok" and answer.get("code") != "password-reused":
+            sys.exit(f"casdoor set-password: {answer.get('msg')}")
+    else:
+        api("add-user", fields | {"password": password})
+    print(f"user {username} ready")
+
+
+def list_all():
+    login()
+    print("users:")
+    for u in api(f"get-users?owner={ORGANIZATION}") or []:
+        print(f"  {u['name']}  {u['email']}  {u['displayName']}")
+    print("service providers:")
+    for a in api("get-applications?owner=admin") or []:
+        if a["name"].startswith("mpd-"):
+            print(f"  {a['displayName']}  ({a['name']})")
+
+
+args = sys.argv[1:]
+if args[:1] == ["--saml-sp"] and len(args) == 2:
+    saml_sp(args[1])
+elif args[:1] == ["--remove-sp"] and len(args) == 2:
+    login()
+    remove_app(app_name(args[1]))
+    print(f"removed {args[1]}")
+elif args[:1] == ["--user"] and len(args) == 6:
+    user(*args[1:])
+elif args == ["--list"]:
+    list_all()
+else:
+    usage()

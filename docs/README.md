@@ -68,6 +68,9 @@ per service under [`services/`](services/):
 - [`services/wso2.md`](services/wso2.md) — WSO2 Identity Server as a SAML2
   IdP: `service-wso2-admin`, the test configuration, and wiring Moodle
   `auth/musaml` to it.
+- [`services/casdoor.md`](services/casdoor.md) — Casdoor as a SAML2 IdP:
+  `service-casdoor-admin`, the test configuration, and wiring Moodle
+  `auth/musaml` to it.
 
 ## If you're working on mpd itself
 

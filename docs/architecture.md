@@ -869,6 +869,11 @@ published from the registry in advance, install state aside:
   first start. The console is at `/console`. The `service-wso2-admin` helper
   is in [`services/wso2.md`](services/wso2.md).
 
+- `casdoor` — `.113`, HTTPS at `https://casdoor.caddy.<NNN>.mpd.test/`.
+  Casdoor acting as a SAML2 IdP (Go), the official image configured by
+  environment variables, with its SQLite database on the volume. The
+  `service-casdoor-admin` helper is in [`services/casdoor.md`](services/casdoor.md).
+
 A service is one container. A service that needs a database sets `DB` to an
 engine tag (`postgres:17`): on start, `cli` brings up that shared database
 server and creates the database and user `svc_<name>`, as `mpd start` does for

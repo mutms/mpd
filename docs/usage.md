@@ -348,6 +348,7 @@ service such as zitadel also fronts browser-trusted HTTPS at
 | `cas` | `https://cas.caddy.<NNN>.mpd.test/cas/` | Apereo CAS acting as a SAML2 IdP. No admin UI: users and service providers are added with `service-cas-admin`. The first start builds the image, several minutes. Full wiring in [services/cas.md](services/cas.md). |
 | `lemonldap` | `https://lemonldap.caddy.<NNN>.mpd.test/` | LemonLDAP::NG portal acting as a SAML2 IdP. No Manager: users and service providers are added with `service-lemonldap-admin`. Full wiring in [services/lemonldap.md](services/lemonldap.md). |
 | `wso2` | `https://wso2.caddy.<NNN>.mpd.test/` | WSO2 Identity Server acting as a SAML2 IdP. Console at `/console`, admin / `Password1!`; users and service providers also with `service-wso2-admin`. Full wiring in [services/wso2.md](services/wso2.md). |
+| `casdoor` | `https://casdoor.caddy.<NNN>.mpd.test/` | Casdoor acting as a SAML2 IdP. Web UI as `admin` / `Password1!`; users and service providers also with `service-casdoor-admin`. Full wiring in [services/casdoor.md](services/casdoor.md). |
 | `adminer`  | `http://adminer.svc.<NNN>.mpd.test:8080/`  | DB web UI; the portal offers pre-filled per-project links.                                                                                                                                                                              |
 
 Autostart services survive reboots (`mpd --vm-start` reconciles them);
