@@ -2,11 +2,12 @@
 # Tool: admin CLI for the simplesamlphp service, for humans and for agents.
 #
 # Users are entries in /data/users.json, service providers are metadata
-# files in /data/sp, both on the service volume and read at every request.
+# URLs or documents in /data/sp, both on the service volume and read at
+# every request.
 #
 # Usage:
 #   service-simplesamlphp-admin --saml-sp <sp metadata url>
-#                                  register or refresh a service provider
+#                                  register the metadata URL, fetched at every request
 #   service-simplesamlphp-admin --remove-sp <entity id>
 #                                  remove a service provider
 #   service-simplesamlphp-admin --user <username> <password> <email> <first name> <last name>
@@ -36,13 +37,16 @@ case "${1:-}" in
 import sys, xml.etree.ElementTree as ET
 print(ET.fromstring(sys.stdin.buffer.read()).get("entityID") or "")')
         [[ -n "$entityid" ]] || { echo "no entityID in $2" >&2; exit 1; }
-        printf '%s' "$metadata" | in_container sh -c "cat > '$(sp_file "$entityid")'"
-        echo "registered $entityid"
+        # The URL, not the document: the IdP fetches it at every request.
+        file=$(sp_file "$entityid")
+        printf '%s\n' "$2" | in_container sh -c "cat > '${file%.xml}.url' && rm -f '$file'"
+        echo "registered $entityid, metadata fetched from $2"
         echo "IdP metadata: https://$(sudo podman exec "$CONTAINER" printenv MPD_HOSTNAME)/simplesaml/module.php/saml/idp/metadata"
         ;;
     --remove-sp)
         [[ $# -eq 2 ]] || { echo "usage: $0 --remove-sp <entity id>" >&2; exit 2; }
-        in_container rm -f "$(sp_file "$2")"
+        file=$(sp_file "$2")
+        in_container rm -f "$file" "${file%.xml}.url"
         echo "removed $2"
         ;;
     --user)
@@ -70,6 +74,9 @@ foreach (json_decode(file_get_contents("/data/users.json"), true) as $name => $u
 echo "service providers:\n";
 foreach (glob("/data/sp/*.xml") as $file) {
     echo "  " . simplexml_load_file($file)["entityID"] . "\n";
+}
+foreach (glob("/data/sp/*.url") as $file) {
+    echo "  " . trim(file_get_contents($file)) . " (fetched)\n";
 }
 '
         ;;

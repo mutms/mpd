@@ -14,4 +14,8 @@ fi
 [[ -f /data/users.json ]] || echo '{}' > /data/users.json
 chown -R www-data /data /tmp/simplesamlphp
 
+# PHP trusts the mpd CA, for the metadata of mpd sites.
+cp /etc/mpd-ca.crt /usr/local/share/ca-certificates/mpd-ca.crt
+update-ca-certificates >/dev/null 2>&1
+
 exec apache2-foreground

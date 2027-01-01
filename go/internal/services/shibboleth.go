@@ -3,6 +3,7 @@ package services
 import (
 	"github.com/mutms/mpd/go/internal/net"
 	"github.com/mutms/mpd/go/internal/service"
+	"github.com/mutms/mpd/go/internal/vm"
 )
 
 // shibboleth — a Shibboleth IdP, the SAML identity provider of most
@@ -42,6 +43,9 @@ func init() {
 		VolumePath:   "/data",
 		RunArgs: []string{
 			"-e", "MPD_HOSTNAME=" + hostname,
+			// The IdP fetches the metadata of mpd sites, which have
+			// mpd-signed certificates. Public anchor only.
+			"-v", vm.TrustStorePath + ":/etc/mpd-ca.crt:ro",
 			// The image asks for 3 GB, a test IdP needs far less.
 			"-e", "JAVA_OPTS=-Xmx768m",
 		},

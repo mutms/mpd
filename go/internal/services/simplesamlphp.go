@@ -3,6 +3,7 @@ package services
 import (
 	"github.com/mutms/mpd/go/internal/net"
 	"github.com/mutms/mpd/go/internal/service"
+	"github.com/mutms/mpd/go/internal/vm"
 )
 
 // simplesamlphp — a SimpleSAMLphp IdP, the PHP identity provider many schools
@@ -42,6 +43,9 @@ func init() {
 		VolumePath:   "/data",
 		RunArgs: []string{
 			"-e", "MPD_HOSTNAME=" + hostname,
+			// The IdP fetches the metadata of mpd sites, which have
+			// mpd-signed certificates. Public anchor only.
+			"-v", vm.TrustStorePath + ":/etc/mpd-ca.crt:ro",
 			"-e", "MPD_SIMPLESAMLPHP_ADMIN_PASSWORD=" + envDefault("MPD_SIMPLESAMLPHP_ADMIN_PASSWORD", "Password1!"),
 		},
 	})

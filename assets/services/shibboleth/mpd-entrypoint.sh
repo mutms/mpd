@@ -43,6 +43,10 @@ cat >> "$idp/conf/idp.properties" <<PROPS
 idp.persistentId.sourceAttribute = samlSubjectID
 PROPS
 
+# Java trusts the mpd CA, for the metadata of mpd sites.
+keytool -delete -cacerts -storepass changeit -alias mpd-ca >/dev/null 2>&1 || true
+keytool -importcert -noprompt -cacerts -storepass changeit -alias mpd-ca -file /etc/mpd-ca.crt >/dev/null
+
 cert() { sed -e '/-----/d' "$1"; }
 base="https://$MPD_HOSTNAME/idp/profile/SAML2"
 cat > "$idp/metadata/idp-metadata.xml" <<XML

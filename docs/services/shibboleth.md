@@ -23,11 +23,16 @@ in files on the `mpd-svc-shibboleth` volume, mounted at `/data`.
 | `users.json`         | attributes of every user, by username                               |
 | `sp/<sha1>.xml`      | metadata of a service provider, named by the SHA-1 of its entity ID |
 
+Sites of this VM need no registration: when the entity ID is an `https://….mpd.test/` URL,
+the IdP fetches the metadata from it at every login, with the mpd CA trusted. A test site
+that regenerates its certificate in every scenario keeps working. `--saml-sp` is for
+service providers whose entity ID is not their metadata URL.
+
 ## service-shibboleth-admin
 
 | Command                                                                          | Does                                    |
 |----------------------------------------------------------------------------------|-----------------------------------------|
-| `service-shibboleth-admin --saml-sp <sp metadata url>`                           | register or refresh a service provider  |
+| `service-shibboleth-admin --saml-sp <sp metadata url>`                           | store the metadata of a service provider |
 | `service-shibboleth-admin --remove-sp <entity id>`                               | remove a service provider               |
 | `service-shibboleth-admin --user <username> <password> <email> <first> <last>`   | create or reset a user                  |
 | `service-shibboleth-admin --list`                                                | list users and service providers        |
@@ -80,7 +85,6 @@ The upstream logout pages are kept, as most real installations have them:
 **In the VM**
 
 ```
-service-shibboleth-admin --saml-sp https://<project>.NNN.mpd.test/auth/musaml/metadata.php
 service-shibboleth-admin --user testuser1 'Test-User-Pass1!' testuser1@example.org Shibboleth Tester
 ```
 

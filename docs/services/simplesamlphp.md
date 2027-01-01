@@ -22,15 +22,19 @@ speaks plain HTTP on port 80 behind the frontdoor. Everything that changes lives
 | `cert/`           | the IdP signing key and certificate, made on first start            |
 | `secretsalt`      | the secret salt, made on first start                                |
 | `users.json`      | users of the `exampleauth:UserPass` source, password and attributes |
+| `sp/<sha1>.url`   | metadata URL of a service provider, fetched at every request        |
 | `sp/<sha1>.xml`   | metadata of a service provider, named by the SHA-1 of its entity ID |
 
-`users.json` and `sp/` are read at every request, changes need no restart.
+`users.json` and `sp/` are read at every request, changes need no restart. `--saml-sp`
+registers the metadata URL, not the document, so a test site that regenerates its
+certificate in every scenario keeps working; a site that does not answer is left out.
+Register each Behat site of a project once, such as `https://behat.<project>.NNN.mpd.test/`.
 
 ## service-simplesamlphp-admin
 
 | Command                                                                             | Does                                   |
 |-------------------------------------------------------------------------------------|----------------------------------------|
-| `service-simplesamlphp-admin --saml-sp <sp metadata url>`                           | register or refresh a service provider |
+| `service-simplesamlphp-admin --saml-sp <sp metadata url>`                           | register the metadata URL of a service provider |
 | `service-simplesamlphp-admin --remove-sp <entity id>`                               | remove a service provider              |
 | `service-simplesamlphp-admin --user <username> <password> <email> <first> <last>`   | create or reset a user                 |
 | `service-simplesamlphp-admin --list`                                                | list users and service providers       |

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- mpd: service providers are files in /data/sp named by the lowercase hex
-     SHA-1 of their entity ID, with .xml; service-shibboleth-admin writes them. -->
+     SHA-1 of their entity ID, with .xml, which service-shibboleth-admin writes.
+     Any other site of this VM whose entity ID is its metadata URL is fetched
+     from there at every login, so a test site with a new certificate needs
+     no registration. -->
 <MetadataProvider id="ShibbolethMetadata" xsi:type="ChainingMetadataProvider"
     xmlns="urn:mace:shibboleth:2.0:metadata"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -8,5 +11,14 @@
 
     <MetadataProvider id="mpd-sp" xsi:type="LocalDynamicMetadataProvider"
         sourceDirectory="/data/sp" />
+
+    <MetadataProvider id="mpd-sites" xsi:type="DynamicHTTPMetadataProvider"
+        minCacheDuration="PT1S" maxCacheDuration="PT1S" negativeLookupCacheDuration="PT1S">
+        <MetadataFilter xsi:type="Predicate" direction="include">
+            <ConditionScript><Script><![CDATA[
+                /^https:\/\/[a-z0-9.-]+\.mpd\.test\//.test(input.getEntityID())
+            ]]></Script></ConditionScript>
+        </MetadataFilter>
+    </MetadataProvider>
 
 </MetadataProvider>

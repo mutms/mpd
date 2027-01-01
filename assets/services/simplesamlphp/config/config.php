@@ -16,8 +16,4 @@ $config['logging.handler'] = 'errorlog';
 $config['logging.level'] = SimpleSAML\Logger::NOTICE;
 $config['session.cookie.secure'] = true;
 
-// Service providers are metadata files in /data/sp, see service-simplesamlphp-admin.
-$config['metadata.sources'] = [['type' => 'flatfile']];
-foreach (glob('/data/sp/*.xml') as $file) {
-    $config['metadata.sources'][] = ['type' => 'xml', 'file' => $file];
-}
+// Service providers come from metadata/saml20-sp-remote.php, the default flatfile source.
