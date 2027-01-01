@@ -818,6 +818,13 @@ published from the registry in advance, install state aside:
   to Moodle, the SAML quirks it has, and the `keycloak-admin` helper are in
   [`services/keycloak.md`](services/keycloak.md).
 
+- `authgear` — `.106`, HTTPS at `https://authgear.caddy.<NNN>.mpd.test/`. A
+  minimal test SAML identity provider (Go), its database `svc_authgear` in the
+  shared mpd PostgreSQL and a Redis inside the same container. The
+  configuration is in files on the volume, created on first start by the
+  image's entrypoint; there is no admin portal. The `authgear-admin` helper is
+  in [`services/authgear.md`](services/authgear.md).
+
 A service is one container. A service that needs a database sets `DB` to an
 engine tag (`postgres:17`): on start, `cli` brings up that shared database
 server and creates the database and user `svc_<name>`, as `mpd start` does for

@@ -48,6 +48,9 @@ per service under [`services/`](services/):
 - [`services/keycloak.md`](services/keycloak.md) — keycloak test IdP: console,
   `keycloak-admin`, SAML quirks, and wiring Moodle `auth/musaml` and
   `auth/saml2` to it.
+- [`services/authgear.md`](services/authgear.md) — authgear minimal test IdP:
+  `authgear-admin`, SAML differences from the portal, and wiring Moodle
+  `auth/musaml` to it.
 
 ## If you're working on mpd itself
 

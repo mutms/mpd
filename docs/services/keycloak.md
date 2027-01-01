@@ -34,12 +34,13 @@ things kcadm cannot do.
 Keycloak sends no attributes at all unless the client has protocol mappers, and every
 realm ships a `role_list` scope that sends one `Role` attribute per role.
 
-Keycloak encrypts assertions with RSA-OAEP and SHA-256 when the service provider
-metadata offers an encryption certificate. Neither the php-saml nor the SimpleSAMLphp
-stack in Moodle can decrypt that. `keycloak-admin --saml-client` therefore sets the
-client to `rsa-oaep-mgf1p` with SHA-1 and MGF1-SHA1, which both understand. Doing it by
-hand in the console means the three Encryption fields in the client's advanced settings,
-or turning encryption off.
+Keycloak encrypts assertions with the XML Encryption 1.1 RSA-OAEP algorithm when the
+service provider metadata offers an encryption certificate, and declares its mask
+generation function in an element that the php-saml schemas reject.
+`keycloak-admin --saml-client` therefore sets the client to `rsa-oaep-mgf1p` with a
+SHA-256 digest, which auth_musaml accepts. Doing it by hand in the console means the
+Encryption key algorithm and digest in the client's advanced settings, or turning
+encryption off.
 
 ### auth_musaml
 

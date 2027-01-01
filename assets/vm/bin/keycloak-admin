@@ -70,16 +70,16 @@ case "${1:-}" in
             -H "Authorization: Bearer $token" -H 'Content-Type: application/xml' \
             --data-binary "$descriptor") \
             || { echo "keycloak could not read the metadata" >&2; exit 1; }
-        # Keycloak defaults to RSA-OAEP with SHA-256, which neither the php-saml
-        # nor the SimpleSAMLphp stack in Moodle can decrypt. The SHA-1 variant works.
+        # Keycloak's default RSA-OAEP declares its mask generation function in an
+        # XML Encryption 1.1 element the php-saml schemas reject; rsa-oaep-mgf1p
+        # with a SHA-256 digest needs no such element.
         client=$(printf '%s' "$client" | CLIENT_NAME="$name" python3 -c '
 import json, os, sys
 c = json.load(sys.stdin)
 c["name"] = os.environ["CLIENT_NAME"]
 c.setdefault("attributes", {}).update({
     "saml.encryption.keyAlgorithm": "http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p",
-    "saml.encryption.digestMethod": "http://www.w3.org/2000/09/xmldsig#sha1",
-    "saml.encryption.maskGenerationFunction": "http://www.w3.org/2009/xmlenc11#mgf1sha1",
+    "saml.encryption.digestMethod": "http://www.w3.org/2001/04/xmlenc#sha256",
     # A persistent name ID survives a rename, which is what a user mapping needs.
     "saml_name_id_format": "persistent",
 })

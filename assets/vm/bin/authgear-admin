@@ -1,0 +1,175 @@
+#!/bin/bash
+# Tool: admin CLI for the authgear service, for humans and for agents.
+#
+# Talks to the Admin API inside the service container, where it listens on
+# 127.0.0.1:3002 without authentication, and edits the SAML part of the
+# project configuration on the service volume. Nothing is installed on the VM.
+#
+# Usage:
+#   authgear-admin <graphql query> [variables json]
+#                                         run any Admin API GraphQL query
+#   authgear-admin --saml-sp <client_id> <sp metadata url>
+#                                         create or replace a SAML service provider
+#   authgear-admin --saml-sp <client_id> <entity id> <acs url> [slo url]
+#                                         the same without metadata, for a site
+#                                         that cannot serve it yet
+#   authgear-admin --user <email> <password> [first] [last]
+#                                         create or reset a test user
+#
+# See docs/services/authgear.md.
+set -euo pipefail
+
+CONTAINER=mpd-svc-authgear
+CONFIG=/var/lib/authgear/authgear.yaml
+MARKER='# mpd: saml, rewritten by authgear-admin'
+
+if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
+    echo "authgear service is not installed, run: mpd --service-start=authgear" >&2
+    exit 1
+fi
+
+# graphql posts a query with its variables and prints the JSON answer; a
+# GraphQL error is printed to stderr and fails the command.
+graphql() {
+    local body
+    body=$(QUERY="$1" VARS="${2:-{\}}" python3 -c '
+import json, os
+print(json.dumps({"query": os.environ["QUERY"], "variables": json.loads(os.environ["VARS"])}))')
+    local answer
+    answer=$(printf '%s' "$body" | sudo podman exec -i "$CONTAINER" \
+        curl -sf -H 'Content-Type: application/json' --data-binary @- \
+        http://127.0.0.1:3002/_api/admin/graphql) \
+        || { echo "the admin API did not answer" >&2; return 1; }
+    printf '%s' "$answer" | python3 -c '
+import json, sys
+a = json.load(sys.stdin)
+if a.get("errors"):
+    print(json.dumps(a["errors"], indent=2), file=sys.stderr)
+    sys.exit(1)
+print(json.dumps(a["data"], indent=2))'
+}
+
+case "${1:-}" in
+    --saml-sp)
+        # $2 client ID, $3 URL of the service provider metadata. The entity ID,
+        # the HTTP-POST ACS URL and the SLO endpoint come from the metadata.
+        # With four or five arguments they are given instead, a Behat site has
+        # no metadata until its first scenario runs.
+        # Authgear pairs each service provider with an OAuth client of the
+        # same ID, so both live in the block after the marker.
+        [[ $# -ge 3 ]] || { echo "usage: authgear-admin --saml-sp <client_id> <sp metadata url>" >&2;
+            echo "       authgear-admin --saml-sp <client_id> <entity id> <acs url> [slo url]" >&2; exit 1; }
+        clientid="$2"
+        [[ "$clientid" =~ ^[A-Za-z0-9_-]+$ ]] \
+            || { echo "client_id may only contain letters, digits, _ and -" >&2; exit 1; }
+        if [[ $# -ge 4 ]]; then
+            metadataurl="the given URLs"
+            # The same document the metadata would be, so one parser reads both.
+            descriptor=$(ENTITY="$3" ACS="$4" SLO="${5:-}" python3 -c '
+import os
+from xml.sax.saxutils import quoteattr as q
+md = "urn:oasis:names:tc:SAML:2.0:"
+slo = os.environ["SLO"]
+print("<EntityDescriptor xmlns=%s entityID=%s><SPSSODescriptor>" % (q(md + "metadata"), q(os.environ["ENTITY"])))
+if slo:
+    print("<SingleLogoutService Binding=%s Location=%s/>" % (q(md + "bindings:HTTP-Redirect"), q(slo)))
+print("<AssertionConsumerService Binding=%s Location=%s/>" % (q(md + "bindings:HTTP-POST"), q(os.environ["ACS"])))
+print("</SPSSODescriptor></EntityDescriptor>")')
+        else
+            metadataurl="$3"
+            descriptor=$(curl -sfL "$metadataurl") \
+                || { echo "cannot download $metadataurl" >&2; exit 1; }
+        fi
+        current=$(sudo podman exec "$CONTAINER" cat "$CONFIG")
+        updated=$(CLIENT_ID="$clientid" DESCRIPTOR="$descriptor" MARKER="$MARKER" \
+            python3 -c '
+import json, os, sys
+import xml.etree.ElementTree as ET
+
+md = "urn:oasis:names:tc:SAML:2.0:metadata"
+post = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
+redirect = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
+root = ET.fromstring(os.environ["DESCRIPTOR"])
+sp = root if root.tag == "{%s}EntityDescriptor" % md else root.find(".//{%s}EntityDescriptor" % md)
+if sp is None or sp.get("entityID") is None:
+    sys.exit("the metadata has no entity descriptor")
+acs = [e.get("Location") for e in sp.iter("{%s}AssertionConsumerService" % md) if e.get("Binding") == post]
+if not acs:
+    sys.exit("the metadata has no HTTP-POST assertion consumer service")
+slo = [e for e in sp.iter("{%s}SingleLogoutService" % md) if e.get("Binding") in (post, redirect)]
+
+clientid = os.environ["CLIENT_ID"]
+attributes = [
+    ("username", "/email"),
+    ("email", "/email"),
+    ("firstName", "/given_name"),
+    ("lastName", "/family_name"),
+]
+provider = {
+    "client_id": clientid,
+    "audience": sp.get("entityID"),
+    "acs_urls": acs,
+    # The user ID, stable across changes of the email address.
+    "nameid_format": "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified",
+    "nameid_attribute_pointer": "/sub",
+    "attributes": {
+        "definitions": [{"name": n, "name_format": "urn:oasis:names:tc:SAML:2.0:attrname-format:basic"} for n, _ in attributes],
+        "mappings": [{"from": {"user_profile": {"pointer": p}}, "to": {"saml_attribute": n}} for n, p in attributes],
+    },
+}
+if slo:
+    provider.update({"slo_enabled": True, "slo_callback_url": slo[0].get("Location"), "slo_binding": slo[0].get("Binding")})
+
+lines = sys.stdin.read().splitlines()
+if os.environ["MARKER"] not in lines:
+    sys.exit("authgear.yaml has no mpd marker, reinstall the service")
+cut = lines.index(os.environ["MARKER"])
+block = {}
+for line in lines[cut + 1:]:
+    key, _, value = line.partition(": ")
+    block[key] = json.loads(value)
+saml = block["saml"]
+oauth = block.get("oauth", {"clients": []})
+saml["service_providers"] = [p for p in saml["service_providers"] if p["client_id"] != clientid] + [provider]
+oauth["clients"] = [c for c in oauth["clients"] if c["client_id"] != clientid] + [{"client_id": clientid, "name": clientid}]
+out = lines[:cut + 1] + ["oauth: " + json.dumps(oauth), "saml: " + json.dumps(saml)]
+print("\n".join(out))' <<<"$current")
+        # Written in place: Authgear watches the file itself, and a renamed
+        # replacement would end the watch without a reload.
+        printf '%s\n' "$updated" | sudo podman exec -i "$CONTAINER" sh -c "cat > $CONFIG"
+        origin=$(sudo podman exec "$CONTAINER" printenv MPD_PUBLIC_ORIGIN)
+        echo "SAML service provider '$clientid' configured from $metadataurl"
+        echo "IdP metadata: $origin/saml2/metadata/$clientid"
+        ;;
+    --user)
+        # The login ID is the email address; an existing user is deleted first.
+        [[ $# -ge 3 ]] || { echo "usage: authgear-admin --user <email> <password> [first] [last]" >&2; exit 1; }
+        email="$2"
+        password="$3"
+        first="${4:-Test}"
+        last="${5:-User}"
+        vars=$(EMAIL="$email" python3 -c 'import json,os; print(json.dumps({"email": os.environ["EMAIL"]}))')
+        existing=$(graphql 'query($email: String!) { getUserByLoginID(loginIDKey: "email", loginIDValue: $email) { id } }' "$vars" \
+            | python3 -c 'import json,sys; u=json.load(sys.stdin)["getUserByLoginID"]; print(u["id"] if u else "")')
+        if [[ -n "$existing" ]]; then
+            graphql 'mutation($id: ID!) { deleteUser(input: {userID: $id}) { deletedUserID } }' \
+                "{\"id\": \"$existing\"}" >/dev/null
+        fi
+        vars=$(EMAIL="$email" PASSWORD="$password" python3 -c '
+import json, os
+print(json.dumps({"email": os.environ["EMAIL"], "password": os.environ["PASSWORD"]}))')
+        id=$(graphql 'mutation($email: String!, $password: String!) { createUser(input: {definition: {loginID: {key: "email", value: $email}}, password: $password}) { user { id } } }' "$vars" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["createUser"]["user"]["id"])')
+        vars=$(ID="$id" EMAIL="$email" FIRST="$first" LAST="$last" python3 -c '
+import json, os
+print(json.dumps({"id": os.environ["ID"], "attrs": {"email": os.environ["EMAIL"], "given_name": os.environ["FIRST"], "family_name": os.environ["LAST"]}}))')
+        graphql 'mutation($id: ID!, $attrs: UserStandardAttributes!) { updateUser(input: {userID: $id, standardAttributes: $attrs}) { user { id } } }' "$vars" >/dev/null
+        echo "user '$email' ready"
+        ;;
+    "")
+        sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'
+        ;;
+    *)
+        graphql "$1" "${2:-{\}}"
+        ;;
+esac

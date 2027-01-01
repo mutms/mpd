@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `authgear` extra service, a minimal test SAML identity provider at
+  `https://authgear.caddy.<NNN>.mpd.test/` with no admin portal, and the
+  `authgear-admin` helper to create users and SAML service providers. See
+  `docs/services/authgear.md`.
 - `httpport` project type, for any application that serves plain HTTP on one
   port: `mpd start` publishes `https://<project>.<NNN>.mpd.test/` proxied to
   `localhost:$MPD_HTTP_PORT`. The port is required in `mpd.env`; mpd does not
@@ -35,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated htmx to 2.0.11.
 - Mailpit is pinned to v1.35.1 instead of `latest`.
 - The Adminer image is tagged with its Adminer version instead of `latest`.
+- `keycloak-admin --saml-client` sets a SHA-256 digest for assertion encryption instead of
+  SHA-1 and MGF1-SHA1.
 - Updated Adminer to 6.3.4, Zitadel to v4.23.2 and Keycloak to 26.8.4.
 
 ### Fixed

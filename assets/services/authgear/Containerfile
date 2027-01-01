@@ -1,0 +1,24 @@
+# mpd authgear service — a minimal SAML test identity provider.
+#
+# The upstream authgear-server image, plus a Redis server inside the same
+# container: mpd services are one container each, and Authgear needs Redis
+# for sessions. Its database is svc_authgear in the shared mpd PostgreSQL
+# server. No portal, no images server, no Deno hooks, no audit or search
+# databases: the configuration lives in files on the volume and
+# authgear-admin drives the admin API. Not for real accounts.
+#
+# Bump AUTHGEAR_VERSION together with the image tag and Revision in
+# go/internal/services/authgear.go.
+
+ARG AUTHGEAR_VERSION=2026-12-24.0
+FROM quay.io/theauthgear/authgear-server:${AUTHGEAR_VERSION}
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends redis-server curl && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY mpd-entrypoint.sh /usr/local/bin/mpd-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/mpd-entrypoint.sh
+
+EXPOSE 3000
+ENTRYPOINT ["/usr/local/bin/mpd-entrypoint.sh"]
