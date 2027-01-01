@@ -863,6 +863,12 @@ published from the registry in advance, install state aside:
   URLs every second. The `service-lemonldap-admin` helper is in
   [`services/lemonldap.md`](services/lemonldap.md).
 
+- `wso2` — `.112`, HTTPS at `https://wso2.caddy.<NNN>.mpd.test/`. WSO2
+  Identity Server acting as a SAML2 IdP (Java), the official image with its
+  H2 databases and keystores moved to the volume and a signing key made on
+  first start. The console is at `/console`. The `service-wso2-admin` helper
+  is in [`services/wso2.md`](services/wso2.md).
+
 A service is one container. A service that needs a database sets `DB` to an
 engine tag (`postgres:17`): on start, `cli` brings up that shared database
 server and creates the database and user `svc_<name>`, as `mpd start` does for

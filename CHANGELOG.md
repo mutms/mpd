@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for SAML tests at `https://lemonldap.caddy.<NNN>.mpd.test/`, built from the
   upstream Debian packages, and the `service-lemonldap-admin` helper to add
   users and service providers. See `docs/services/lemonldap.md`.
+- `wso2` extra service, WSO2 Identity Server 7.3 acting as a SAML2 IdP for SAML
+  tests at `https://wso2.caddy.<NNN>.mpd.test/`, and the `service-wso2-admin`
+  helper to add users and service providers over the REST API. See
+  `docs/services/wso2.md`.
 - `cas` extra service, an Apereo CAS 8.0 server acting as a SAML2 IdP for SAML
   tests at `https://cas.caddy.<NNN>.mpd.test/cas/`, built from the CAS overlay
   template with the SAML IdP module, and the `service-cas-admin` helper to add

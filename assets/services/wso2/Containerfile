@@ -1,0 +1,29 @@
+# mpd wso2 service — WSO2 Identity Server, the open source identity and
+# access management server many enterprises and governments run, for SAML
+# tests.
+#
+# The official image with its embedded H2 databases and keystores moved to
+# the service volume, a signing key of its own instead of the one shipped
+# with every copy, and plain HTTP on 9763 behind the mpd frontdoor. The
+# admin account is admin / MPD_WSO2_ADMIN_PASSWORD. Not for real accounts.
+#
+# Bump the tag together with the image version and Revision in
+# go/internal/services/wso2.go.
+
+FROM docker.io/wso2/wso2is:7.3.0
+
+USER root
+RUN cd "$WSO2_SERVER_HOME/repository" && \
+    mv database /home/wso2carbon/mpd-database.dist && ln -s /data/database database && \
+    cd resources/security && \
+    mv wso2carbon.p12 client-truststore.p12 /home/wso2carbon/ && \
+    ln -s /data/security/wso2carbon.p12 wso2carbon.p12 && \
+    ln -s /data/security/client-truststore.p12 client-truststore.p12 && \
+    cp "$WSO2_SERVER_HOME/repository/conf/deployment.toml" /home/wso2carbon/mpd-deployment.toml.dist
+COPY mpd-entrypoint.sh /home/wso2carbon/mpd-entrypoint.sh
+RUN chmod 0755 /home/wso2carbon/mpd-entrypoint.sh && \
+    chown -R wso2carbon "$WSO2_SERVER_HOME/repository/conf" /home/wso2carbon
+USER wso2carbon
+
+EXPOSE 9763
+ENTRYPOINT ["/home/wso2carbon/mpd-entrypoint.sh"]

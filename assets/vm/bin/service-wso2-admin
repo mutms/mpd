@@ -1,0 +1,127 @@
+#!/bin/bash
+# Tool: admin CLI for the wso2 service, for humans and for agents.
+#
+# Drives the REST API of WSO2 Identity Server as admin: service providers
+# are applications made from their metadata, users are SCIM2 users. The
+# console at /console shows the same.
+#
+# Usage:
+#   service-wso2-admin --saml-sp <sp metadata url>
+#                                  register or re-register a service provider from its metadata
+#   service-wso2-admin --remove-sp <sp metadata url>
+#                                  remove a service provider
+#   service-wso2-admin --user <username> <password> <email> <first name> <last name>
+#                                  create or reset a test user
+#   service-wso2-admin --list
+#                                  list users and service providers
+#
+# See docs/services/wso2.md.
+set -euo pipefail
+
+CONTAINER=mpd-svc-wso2
+
+if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
+    echo "wso2 service is not installed, run: mpd --service-start=wso2" >&2
+    exit 1
+fi
+
+base="https://$(sudo podman exec "$CONTAINER" printenv MPD_HOSTNAME)"
+auth="admin:$(sudo podman exec "$CONTAINER" printenv MPD_WSO2_ADMIN_PASSWORD)"
+
+api() { curl -sSf -u "$auth" -H 'Content-Type: application/json' "$@"; }
+
+# The application name, stable per metadata URL.
+app_name() { printf 'mpd-%s' "$(printf '%s' "$1" | sha1sum | cut -c1-10)"; }
+
+app_id() {
+    api "$base/api/server/v1/applications?filter=name+eq+$1" | python3 -c '
+import json, sys
+apps = json.load(sys.stdin).get("applications") or []
+print(apps[0]["id"] if apps else "")'
+}
+
+case "${1:-}" in
+    --saml-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --saml-sp <sp metadata url>" >&2; exit 2; }
+        metadata=$(curl -sSf "$2" | base64 -w0)
+        name=$(app_name "$2")
+        id=$(app_id "$name")
+        [[ -z "$id" ]] || api -X DELETE "$base/api/server/v1/applications/$id" >/dev/null
+        printf '{"name": "%s", "description": "%s", "inboundProtocolConfiguration": {"saml": {"metadataFile": "%s"}}}' \
+            "$name" "$2" "$metadata" | api -X POST -d @- "$base/api/server/v1/applications" >/dev/null
+        id=$(app_id "$name")
+        # Attributes in every response, front channel logout both ways; the
+        # rest keeps the defaults of an application made from metadata.
+        api "$base/api/server/v1/applications/$id/inbound-protocols/saml" | python3 -c '
+import json, sys
+c = json.load(sys.stdin)
+c["attributeProfile"].update({"enabled": True, "alwaysIncludeAttributesInResponse": True})
+c["singleLogoutProfile"]["logoutMethod"] = "FRONTCHANNEL_HTTP_REDIRECT"
+c["singleLogoutProfile"]["idpInitiatedSingleLogout"]["enabled"] = True
+c.pop("enableAssertionQueryProfile", None)
+print(json.dumps({"manualConfiguration": c}))' | api -X PUT -d @- "$base/api/server/v1/applications/$id/inbound-protocols/saml" >/dev/null
+        python3 -c '
+import json
+claims = ["username", "emailaddress", "givenname", "lastname"]
+print(json.dumps({
+    "claimConfiguration": {
+        "dialect": "LOCAL",
+        "requestedClaims": [{"claim": {"uri": "http://wso2.org/claims/" + c}, "mandatory": False} for c in claims],
+        "subject": {"claim": {"uri": "http://wso2.org/claims/userid"}},
+    },
+    # No consent pages, as usual for the applications of an organisation.
+    "advancedConfigurations": {"skipLoginConsent": True, "skipLogoutConsent": True},
+}))' | api -X PATCH -d @- "$base/api/server/v1/applications/$id" >/dev/null
+        echo "registered $2 as $name"
+        echo "IdP metadata: $base/identity/metadata/saml2"
+        ;;
+    --remove-sp)
+        [[ $# -eq 2 ]] || { echo "usage: $0 --remove-sp <sp metadata url>" >&2; exit 2; }
+        id=$(app_id "$(app_name "$2")")
+        [[ -z "$id" ]] || api -X DELETE "$base/api/server/v1/applications/$id" >/dev/null
+        echo "removed $2"
+        ;;
+    --user)
+        [[ $# -eq 6 ]] || { echo "usage: $0 --user <username> <password> <email> <first name> <last name>" >&2; exit 2; }
+        user=$(python3 -c '
+import json, sys
+username, password, mail, given, surname = sys.argv[1:]
+print(json.dumps({
+    "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+    "userName": username, "password": password,
+    "name": {"givenName": given, "familyName": surname},
+    "emails": [{"value": mail, "primary": True}],
+}))' "$2" "$3" "$4" "$5" "$6")
+        id=$(api "$base/scim2/Users?filter=userName+eq+$2" | python3 -c '
+import json, sys
+users = json.load(sys.stdin).get("Resources") or []
+print(users[0]["id"] if users else "")')
+        # A reset keeps the user, so the user id claim stays.
+        if [[ -n "$id" ]]; then
+            printf '%s' "$user" | api -X PUT -H 'Content-Type: application/scim+json' -d @- "$base/scim2/Users/$id" >/dev/null
+        else
+            printf '%s' "$user" | api -X POST -H 'Content-Type: application/scim+json' -d @- "$base/scim2/Users" >/dev/null
+        fi
+        echo "user $2 ready"
+        ;;
+    --list)
+        echo "users:"
+        api "$base/scim2/Users" | python3 -c '
+import json, sys
+for u in json.load(sys.stdin).get("Resources") or []:
+    mail = (u.get("emails") or [""])[0]
+    mail = mail["value"] if isinstance(mail, dict) else mail
+    name = u.get("name", {})
+    print("  " + u["userName"] + "  " + mail + "  " + name.get("givenName", "") + " " + name.get("familyName", ""))'
+        echo "service providers:"
+        api "$base/api/server/v1/applications?limit=100" | python3 -c '
+import json, sys
+for a in json.load(sys.stdin).get("applications") or []:
+    if a["name"].startswith("mpd-"):
+        print("  " + a.get("description", "") + "  (" + a["name"] + ")")'
+        ;;
+    *)
+        sed -n '9,16p' "$0" | sed 's/^# \{0,1\}//'
+        exit 2
+        ;;
+esac

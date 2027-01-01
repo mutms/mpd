@@ -65,6 +65,9 @@ per service under [`services/`](services/):
 - [`services/lemonldap.md`](services/lemonldap.md) — LemonLDAP::NG as a SAML2
   IdP: `service-lemonldap-admin`, the test configuration, and wiring Moodle
   `auth/musaml` to it.
+- [`services/wso2.md`](services/wso2.md) — WSO2 Identity Server as a SAML2
+  IdP: `service-wso2-admin`, the test configuration, and wiring Moodle
+  `auth/musaml` to it.
 
 ## If you're working on mpd itself
 

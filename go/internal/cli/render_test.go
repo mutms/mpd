@@ -61,15 +61,15 @@ func TestListServices(t *testing.T) {
 	out := buf.String()
 
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if len(lines) != 12 { // header + rule + 10 services
-		t.Fatalf("got %d lines, want 12:\n%s", len(lines), out)
+	if len(lines) != 13 { // header + rule + 11 services
+		t.Fatalf("got %d lines, want 13:\n%s", len(lines), out)
 	}
 	if !strings.HasPrefix(lines[0], "SERVICE") {
 		t.Errorf("header = %q", lines[0])
 	}
 	// Registry order (by host octet); infra (dnsmasq, portal) belongs to
 	// `mpd list infra`, not here.
-	for i, want := range []string{"mailpit", "adminer", "zitadel", "keycloak", "authgear", "authentik", "shibboleth", "simplesamlphp", "cas", "lemonldap"} {
+	for i, want := range []string{"mailpit", "adminer", "zitadel", "keycloak", "authgear", "authentik", "shibboleth", "simplesamlphp", "cas", "lemonldap", "wso2"} {
 		if !strings.HasPrefix(lines[i+2], want) {
 			t.Errorf("row %d = %q, want it to start with %q", i, lines[i+2], want)
 		}
