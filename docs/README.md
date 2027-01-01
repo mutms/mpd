@@ -43,16 +43,16 @@ that live nowhere else — e.g. an IdP's metadata/discovery URLs). One file
 per service under [`services/`](services/):
 
 - [`services/zitadel.md`](services/zitadel.md) — zitadel test IdP: console,
-  admin login, `zitadel-admin`, and wiring Moodle `auth/saml2`, `auth/musaml`
+  admin login, `service-zitadel-admin`, and wiring Moodle `auth/saml2`, `auth/musaml`
   and `auth/oidc` to it.
 - [`services/keycloak.md`](services/keycloak.md) — keycloak test IdP: console,
-  `keycloak-admin`, SAML quirks, and wiring Moodle `auth/musaml` and
+  `service-keycloak-admin`, SAML quirks, and wiring Moodle `auth/musaml` and
   `auth/saml2` to it.
 - [`services/authgear.md`](services/authgear.md) — authgear minimal test IdP:
-  `authgear-admin`, SAML differences from the portal, and wiring Moodle
+  `service-authgear-admin`, SAML differences from the portal, and wiring Moodle
   `auth/musaml` to it.
 - [`services/authentik.md`](services/authentik.md) — authentik test IdP with a
-  full admin UI: `authentik-admin`, the settings single logout needs, and
+  full admin UI: `service-authentik-admin`, the settings single logout needs, and
   wiring Moodle `auth/musaml` to it.
 - [`services/shibboleth.md`](services/shibboleth.md) — Shibboleth IdP, the
   university one: `service-shibboleth-admin`, the test configuration, and

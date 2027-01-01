@@ -7,26 +7,26 @@ Start service in mpd:
 Log into the console as admin:
 
 - URL: https://zitadel.caddy.NNN.mpd.test/
-- Username: zitadel-admin@zitadel.zitadel.caddy.NNN.mpd.test
+- Username: service-zitadel-admin@zitadel.zitadel.caddy.NNN.mpd.test
 - Password: Password1! (or `MPD_ZITADEL_ADMIN_PASSWORD`)
 
 IdP metadata of the instance: https://zitadel.caddy.NNN.mpd.test/saml/v2/metadata
 
-## zitadel-admin
+## service-zitadel-admin
 
-`zitadel-admin` drives the instance from the command line over the management API.
+`service-zitadel-admin` drives the instance from the command line over the management API.
 
 | Command                                              | Does                                          |
 |------------------------------------------------------|-----------------------------------------------|
-| `zitadel-admin <METHOD> <api path> [json body]`      | raw API call                                   |
-| `zitadel-admin --token` / `--pat <token>`            | show or store the token it uses                |
-| `zitadel-admin --saml-app <project> <sp metadata url>` | create or replace a SAML app from the metadata |
-| `zitadel-admin --user <name> <password> [email] [first] [last]` | create or reset a human user       |
+| `service-zitadel-admin <METHOD> <api path> [json body]`      | raw API call                                   |
+| `service-zitadel-admin --token` / `--pat <token>`            | show or store the token it uses                |
+| `service-zitadel-admin --saml-app <project> <sp metadata url>` | create or replace a SAML app from the metadata |
+| `service-zitadel-admin --user <name> <password> [email] [first] [last]` | create or reset a human user       |
 
 The token comes from `MPD_ZITADEL_PAT`, then `/srv/meta/zitadel/pat`, then the token the
 instance writes at first init. An instance created before that existed has none, so make
 a service user in the console with the ORG_OWNER role, add a personal access token to it,
-and store it once with `zitadel-admin --pat <token>`.
+and store it once with `service-zitadel-admin --pat <token>`.
 
 ## Create project for Moodle site
 
@@ -91,8 +91,8 @@ Make sure "Use new Login UI" is OFF.
 **In Zitadel**, console or command line:
 
 ```
-zitadel-admin --saml-app moodle https://<project>.NNN.mpd.test/auth/musaml/metadata.php
-zitadel-admin --user testuser1 'Test-User-Pass1!'
+service-zitadel-admin --saml-app moodle https://<project>.NNN.mpd.test/auth/musaml/metadata.php
+service-zitadel-admin --user testuser1 'Test-User-Pass1!'
 ```
 
 By hand it is a new Application of type SAML in your project, with that metadata URL,

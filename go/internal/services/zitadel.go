@@ -16,8 +16,8 @@ import (
 // database name, as for projects) are fixed dev values (not secrets). The first admin password comes from
 // MPD_ZITADEL_ADMIN_PASSWORD (default "Password1!", which meets zitadel's
 // complexity policy). zitadel derives the admin login name from the
-// external domain: zitadel-admin@zitadel.<ExternalDomain>, e.g.
-// zitadel-admin@zitadel.zitadel.caddy.<zone>.
+// external domain: service-zitadel-admin@zitadel.<ExternalDomain>, e.g.
+// service-zitadel-admin@zitadel.zitadel.caddy.<zone>.
 func init() {
 	const (
 		name      = "zitadel"
@@ -71,7 +71,7 @@ func init() {
 		"-e", "ZITADEL_DATABASE_POSTGRES_ADMIN_SSLMODE=disable",
 		"-e", "ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD=" + adminPassword,
 		"-e", "ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED=false",
-		// A machine user with a token written to a volume, so zitadel-admin
+		// A machine user with a token written to a volume, so service-zitadel-admin
 		// can drive the API without a click in the console. First init only,
 		// an instance created before this existed keeps using a stored token.
 		"-e", "ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME=mpd-admin",

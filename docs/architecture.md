@@ -815,14 +815,14 @@ published from the registry in advance, install state aside:
   test SAML/OIDC identity provider (Java), one container in development mode
   with the bundled H2 database on a volume. The start verb travels as a
   podman `--entrypoint` override. Admin password from `MPD_KEYCLOAK_ADMIN_PASSWORD`. Wiring it
-  to Moodle, the SAML quirks it has, and the `keycloak-admin` helper are in
+  to Moodle, the SAML quirks it has, and the `service-keycloak-admin` helper are in
   [`services/keycloak.md`](services/keycloak.md).
 
 - `authgear` — `.106`, HTTPS at `https://authgear.caddy.<NNN>.mpd.test/`. A
   minimal test SAML identity provider (Go), its database `svc_authgear` in the
   shared mpd PostgreSQL and a Redis inside the same container. The
   configuration is in files on the volume, created on first start by the
-  image's entrypoint; there is no admin portal. The `authgear-admin` helper is
+  image's entrypoint; there is no admin portal. The `service-authgear-admin` helper is
   in [`services/authgear.md`](services/authgear.md).
 
 - `authentik` — `.107`, HTTPS at `https://authentik.caddy.<NNN>.mpd.test/`. A
@@ -830,7 +830,7 @@ published from the registry in advance, install state aside:
   upstream image in its `allinone` mode, which runs the server and the worker
   in one container. Its database `svc_authentik` is in the shared mpd
   PostgreSQL, media on a volume. The first admin and an API token come from
-  bootstrap variables; the `authentik-admin` helper is in
+  bootstrap variables; the `service-authentik-admin` helper is in
   [`services/authentik.md`](services/authentik.md).
 
 - `shibboleth` — `.108`, HTTPS at `https://shibboleth.caddy.<NNN>.mpd.test/`.

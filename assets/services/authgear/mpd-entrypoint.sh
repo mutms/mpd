@@ -4,7 +4,7 @@
 #
 # The configuration is in $CONFIG_SOURCE_DIRECTORY on the service volume:
 # authgear.yaml and authgear.secrets.yaml from `authgear init`, with the
-# SAML signing key added. authgear-admin rewrites the block after the
+# SAML signing key added. service-authgear-admin rewrites the block after the
 # "# mpd: saml" marker at the end of authgear.yaml; Authgear reloads the
 # file when it changes.
 set -euo pipefail

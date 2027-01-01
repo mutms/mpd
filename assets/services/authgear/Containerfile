@@ -5,7 +5,7 @@
 # for sessions. Its database is svc_authgear in the shared mpd PostgreSQL
 # server. No portal, no images server, no Deno hooks, no audit or search
 # databases: the configuration lives in files on the volume and
-# authgear-admin drives the admin API. Not for real accounts.
+# service-authgear-admin drives the admin API. Not for real accounts.
 #
 # Bump AUTHGEAR_VERSION together with the image tag and Revision in
 # go/internal/services/authgear.go.

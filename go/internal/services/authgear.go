@@ -14,7 +14,7 @@ import (
 // docs/services/authgear.md.
 //
 // This is a test IdP for the basics: no portal, no images server, no hooks,
-// no audit or search databases. authgear-admin creates users and SAML
+// no audit or search databases. service-authgear-admin creates users and SAML
 // service providers. The admin API listens on 127.0.0.1 inside the
 // container only, without authentication, and the database credentials are
 // the database name, as for projects: fixed dev values, not secrets.
@@ -52,7 +52,7 @@ func init() {
 		"-e", "TRUST_PROXY=true",
 		"-e", "SAML_IDP_ENTITY_ID_TEMPLATE=" + origin,
 		// Only the main server is published. The admin API is for
-		// authgear-admin through `podman exec`, so it needs no token.
+		// service-authgear-admin through `podman exec`, so it needs no token.
 		"-e", "MAIN_LISTEN_ADDR=0.0.0.0:3000",
 		"-e", "RESOLVER_LISTEN_ADDR=127.0.0.1:3001",
 		"-e", "ADMIN_LISTEN_ADDR=127.0.0.1:3002",

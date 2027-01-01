@@ -19,16 +19,16 @@ container, with its database `svc_authentik` in the shared mpd PostgreSQL and me
 variables on the first start only, changing them later needs `--service-purge`. It is a
 test identity provider, nothing here is meant for real accounts.
 
-## authentik-admin
+## service-authentik-admin
 
-`authentik-admin` drives the instance from the command line through the API, with the
+`service-authentik-admin` drives the instance from the command line through the API, with the
 bootstrap token (`MPD_AUTHENTIK_API_TOKEN`, default `mpd-authentik-api-token`).
 
 | Command                                                  | Does                                                  |
 |----------------------------------------------------------|-------------------------------------------------------|
-| `authentik-admin <method> <api path> [json body]`        | any API call, the path is after `/api/v3/`            |
-| `authentik-admin --user <username> <password> [email] [name]` | create or reset a user                           |
-| `authentik-admin --saml-app <slug> <sp metadata url>`    | create or replace a SAML application and its provider |
+| `service-authentik-admin <method> <api path> [json body]`        | any API call, the path is after `/api/v3/`            |
+| `service-authentik-admin --user <username> <password> [email] [name]` | create or reset a user                           |
+| `service-authentik-admin --saml-app <slug> <sp metadata url>`    | create or replace a SAML application and its provider |
 
 `--saml-app` imports the provider from the service provider metadata, as "Create with
 provider from metadata" does in the admin interface, then changes what single logout and
@@ -70,8 +70,8 @@ full name at the first and at the last space.
 **In the VM**
 
 ```
-authentik-admin --saml-app moodle https://<project>.NNN.mpd.test/auth/musaml/metadata.php
-authentik-admin --user testuser1 'Test-User-Pass1!' testuser1@example.com 'Test User'
+service-authentik-admin --saml-app moodle https://<project>.NNN.mpd.test/auth/musaml/metadata.php
+service-authentik-admin --user testuser1 'Test-User-Pass1!' testuser1@example.com 'Test User'
 ```
 
 The first command prints the IdP metadata URL.

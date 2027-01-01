@@ -15,7 +15,7 @@ import (
 //
 // The first admin is akadmin, its password comes from
 // MPD_AUTHENTIK_ADMIN_PASSWORD (default "Password1!") and its API token
-// from MPD_AUTHENTIK_API_TOKEN, used by authentik-admin and by tests. The
+// from MPD_AUTHENTIK_API_TOKEN, used by service-authentik-admin and by tests. The
 // secret key and the database credentials are fixed dev values, not secrets.
 func init() {
 	const (

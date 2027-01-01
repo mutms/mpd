@@ -5,11 +5,11 @@
 # login or token handling leaks into scripts.
 #
 # Usage:
-#   authentik-admin <GET|POST|PATCH|PUT|DELETE> <api path> [json body]
+#   service-authentik-admin <GET|POST|PATCH|PUT|DELETE> <api path> [json body]
 #                                         call any API endpoint, path after /api/v3
-#   authentik-admin --saml-app <slug> <sp metadata url>
+#   service-authentik-admin --saml-app <slug> <sp metadata url>
 #                                         create or replace a SAML application
-#   authentik-admin --user <username> <password> [email] [name]
+#   service-authentik-admin --user <username> <password> [email] [name]
 #                                         create or reset a test user
 #
 # The token comes from MPD_AUTHENTIK_API_TOKEN, default
@@ -66,7 +66,7 @@ case "${1:-}" in
         # and signed logout messages, which php-saml requires. The givenname
         # and surname mappings are the ones the authentik docs suggest, the
         # built-in mappings send the full name only.
-        [[ $# -ge 3 ]] || { echo "usage: authentik-admin --saml-app <slug> <sp metadata url>" >&2; exit 1; }
+        [[ $# -ge 3 ]] || { echo "usage: service-authentik-admin --saml-app <slug> <sp metadata url>" >&2; exit 1; }
         slug="$2"
         metadataurl="$3"
         [[ "$slug" =~ ^[a-z0-9_-]+$ ]] \
@@ -124,7 +124,7 @@ print(json.dumps(sorted(set(ast.literal_eval(os.environ["M"])) | {os.environ["P"
         echo "IdP metadata: $BASE/api/v3/providers/saml/$provider/metadata/?download"
         ;;
     --user)
-        [[ $# -ge 3 ]] || { echo "usage: authentik-admin --user <username> <password> [email] [name]" >&2; exit 1; }
+        [[ $# -ge 3 ]] || { echo "usage: service-authentik-admin --user <username> <password> [email] [name]" >&2; exit 1; }
         username="$2"
         password="$3"
         email="${4:-$username@example.com}"
@@ -143,7 +143,7 @@ print(json.dumps({"username": os.environ["U"], "email": os.environ["E"], "name":
         sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'
         ;;
     *)
-        [[ $# -ge 2 ]] || { echo "usage: authentik-admin <method> <api path> [json body]" >&2; exit 1; }
+        [[ $# -ge 2 ]] || { echo "usage: service-authentik-admin <method> <api path> [json body]" >&2; exit 1; }
         api "$1" "$2" "${3:-}"
         ;;
 esac

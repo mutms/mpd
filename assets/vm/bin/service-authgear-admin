@@ -6,14 +6,14 @@
 # project configuration on the service volume. Nothing is installed on the VM.
 #
 # Usage:
-#   authgear-admin <graphql query> [variables json]
+#   service-authgear-admin <graphql query> [variables json]
 #                                         run any Admin API GraphQL query
-#   authgear-admin --saml-sp <client_id> <sp metadata url>
+#   service-authgear-admin --saml-sp <client_id> <sp metadata url>
 #                                         create or replace a SAML service provider
-#   authgear-admin --saml-sp <client_id> <entity id> <acs url> [slo url]
+#   service-authgear-admin --saml-sp <client_id> <entity id> <acs url> [slo url]
 #                                         the same without metadata, for a site
 #                                         that cannot serve it yet
-#   authgear-admin --user <email> <password> [first] [last]
+#   service-authgear-admin --user <email> <password> [first] [last]
 #                                         create or reset a test user
 #
 # See docs/services/authgear.md.
@@ -21,6 +21,7 @@ set -euo pipefail
 
 CONTAINER=mpd-svc-authgear
 CONFIG=/var/lib/authgear/authgear.yaml
+# Written into existing volumes, keep it unchanged.
 MARKER='# mpd: saml, rewritten by authgear-admin'
 
 if ! sudo podman container exists "$CONTAINER" 2>/dev/null; then
@@ -57,8 +58,8 @@ case "${1:-}" in
         # no metadata until its first scenario runs.
         # Authgear pairs each service provider with an OAuth client of the
         # same ID, so both live in the block after the marker.
-        [[ $# -ge 3 ]] || { echo "usage: authgear-admin --saml-sp <client_id> <sp metadata url>" >&2;
-            echo "       authgear-admin --saml-sp <client_id> <entity id> <acs url> [slo url]" >&2; exit 1; }
+        [[ $# -ge 3 ]] || { echo "usage: service-authgear-admin --saml-sp <client_id> <sp metadata url>" >&2;
+            echo "       service-authgear-admin --saml-sp <client_id> <entity id> <acs url> [slo url]" >&2; exit 1; }
         clientid="$2"
         [[ "$clientid" =~ ^[A-Za-z0-9_-]+$ ]] \
             || { echo "client_id may only contain letters, digits, _ and -" >&2; exit 1; }
@@ -143,7 +144,7 @@ print("\n".join(out))' <<<"$current")
         ;;
     --user)
         # The login ID is the email address; an existing user is deleted first.
-        [[ $# -ge 3 ]] || { echo "usage: authgear-admin --user <email> <password> [first] [last]" >&2; exit 1; }
+        [[ $# -ge 3 ]] || { echo "usage: service-authgear-admin --user <email> <password> [first] [last]" >&2; exit 1; }
         email="$2"
         password="$3"
         first="${4:-Test}"

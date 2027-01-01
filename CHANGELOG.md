@@ -15,11 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to add users and service providers. See `docs/services/shibboleth.md`.
 - `authentik` extra service, a test SAML/OIDC identity provider with a full
   admin UI at `https://authentik.caddy.<NNN>.mpd.test/`, and the
-  `authentik-admin` helper to create users and SAML applications. See
+  `service-authentik-admin` helper to create users and SAML applications. See
   `docs/services/authentik.md`.
 - `authgear` extra service, a minimal test SAML identity provider at
   `https://authgear.caddy.<NNN>.mpd.test/` with no admin portal, and the
-  `authgear-admin` helper to create users and SAML service providers. See
+  `service-authgear-admin` helper to create users and SAML service providers. See
   `docs/services/authgear.md`.
 - `httpport` project type, for any application that serves plain HTTP on one
   port: `mpd start` publishes `https://<project>.<NNN>.mpd.test/` proxied to
@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The service helpers are named `service-<service>-admin`: `keycloak-admin` is now
+  `service-keycloak-admin` and `zitadel-admin` is now `service-zitadel-admin`, so
+  `service-` completion lists them all.
 - Moodle sites no longer check moodle.org for updates.
 - `mdl-cron` runs scheduled tasks, ad-hoc tasks and the tool_mulib advanced task queue,
   each only when work is due; it no longer passes options to `admin/cli/cron.php`.
@@ -47,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated htmx to 2.0.11.
 - Mailpit is pinned to v1.35.1 instead of `latest`.
 - The Adminer image is tagged with its Adminer version instead of `latest`.
-- `keycloak-admin --saml-client` sets a SHA-256 digest for assertion encryption instead of
+- `service-keycloak-admin --saml-client` sets a SHA-256 digest for assertion encryption instead of
   SHA-1 and MGF1-SHA1.
 - Updated Adminer to 6.3.4, Zitadel to v4.23.2 and Keycloak to 26.8.4.
 

@@ -10,32 +10,32 @@ Start service in mpd:
 This is the open source Authgear server (Apache-2.0) with a Redis inside the same
 container and its database `svc_authgear` in the shared mpd PostgreSQL. It is a minimal
 test identity provider: there is no admin portal, the configuration is in files on the
-`mpd-svc-authgear` volume and `authgear-admin` edits it. Nothing here is meant for real
+`mpd-svc-authgear` volume and `service-authgear-admin` edits it. Nothing here is meant for real
 accounts.
 
 Email addresses are not verified and no mail is sent. The login page also offers sign up,
 which creates an account on the spot.
 
-## authgear-admin
+## service-authgear-admin
 
 | Command                                                  | Does                                                      |
 |----------------------------------------------------------|-----------------------------------------------------------|
-| `authgear-admin <graphql query> [variables json]`        | any Admin API query, no authentication needed             |
-| `authgear-admin --user <email> <password> [first] [last]` | create or reset a user, the login ID is the email address |
-| `authgear-admin --saml-sp <client_id> <sp metadata url>` | create or replace a SAML service provider                 |
-| `authgear-admin --saml-sp <client_id> <entity id> <acs url> [slo url]` | the same from URLs, for a site with no metadata yet |
+| `service-authgear-admin <graphql query> [variables json]`        | any Admin API query, no authentication needed             |
+| `service-authgear-admin --user <email> <password> [first] [last]` | create or reset a user, the login ID is the email address |
+| `service-authgear-admin --saml-sp <client_id> <sp metadata url>` | create or replace a SAML service provider                 |
+| `service-authgear-admin --saml-sp <client_id> <entity id> <acs url> [slo url]` | the same from URLs, for a site with no metadata yet |
 
 The Admin API listens on 127.0.0.1:3002 inside the container only; the helper runs `curl`
 there through `podman exec`.
 
 `--saml-sp` reads the entity ID, the HTTP-POST assertion consumer service and the single
 logout service from the metadata, then rewrites the block after the
-`# mpd: saml, rewritten by authgear-admin` marker at the end of `authgear.yaml`. Each
+`# mpd: saml, rewritten by service-authgear-admin` marker at the end of `authgear.yaml`. Each
 service provider needs an OAuth client with the same ID, so the block holds both. Authgear
 reloads the file by itself; its log shows one "reload failed" for the moment the file is
 empty, then the new configuration is live.
 
-The service provider gets these attributes, the same names `keycloak-admin` uses:
+The service provider gets these attributes, the same names `service-keycloak-admin` uses:
 
 | Attribute   | From                      |
 |-------------|---------------------------|
@@ -74,8 +74,8 @@ Only the NameID formats unspecified and emailAddress exist, there is no persiste
 **In the VM**
 
 ```
-authgear-admin --saml-sp moodle https://<project>.NNN.mpd.test/auth/musaml/metadata.php
-authgear-admin --user testuser1@example.com 'Test-User-Pass1!'
+service-authgear-admin --saml-sp moodle https://<project>.NNN.mpd.test/auth/musaml/metadata.php
+service-authgear-admin --user testuser1@example.com 'Test-User-Pass1!'
 ```
 
 **In Moodle LMS**
@@ -93,8 +93,8 @@ the test user first, the user must be called Authgear Tester:
 
 ```
 b=https://behat.<project>.NNN.mpd.test/auth/musaml
-authgear-admin --saml-sp <project>-behat $b/metadata.php $b/endpoints/acs.php $b/endpoints/sls.php
-authgear-admin --user testuser1@example.com 'Test-User-Pass1!' Authgear Tester
+service-authgear-admin --saml-sp <project>-behat $b/metadata.php $b/endpoints/acs.php $b/endpoints/sls.php
+service-authgear-admin --user testuser1@example.com 'Test-User-Pass1!' Authgear Tester
 ```
 
 Add four constants to `config.php`:

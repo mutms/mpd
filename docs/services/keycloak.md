@@ -16,18 +16,18 @@ The service runs in development mode with the bundled H2 database on a volume, s
 survive a stop and start. It is a test identity provider, nothing here is meant for real
 accounts.
 
-## keycloak-admin
+## service-keycloak-admin
 
-`keycloak-admin` drives the instance from the command line, so a test setup needs no
+`service-keycloak-admin` drives the instance from the command line, so a test setup needs no
 clicking. It wraps `kcadm.sh` inside the container and talks to the admin API for the
 things kcadm cannot do.
 
 | Command                                              | Does                                                        |
 |------------------------------------------------------|-------------------------------------------------------------|
-| `keycloak-admin <kcadm arguments>`                   | any kcadm command, the login is handled                      |
-| `keycloak-admin --user <name> <password> [email] [first] [last]` | create or reset a user, email verified, no password change |
-| `keycloak-admin --saml-client <name> <sp metadata url>` | create or replace a SAML client from the service provider metadata |
-| `keycloak-admin --saml-mappers <clientId>`           | add the username, email and name mappers                     |
+| `service-keycloak-admin <kcadm arguments>`                   | any kcadm command, the login is handled                      |
+| `service-keycloak-admin --user <name> <password> [email] [first] [last]` | create or reset a user, email verified, no password change |
+| `service-keycloak-admin --saml-client <name> <sp metadata url>` | create or replace a SAML client from the service provider metadata |
+| `service-keycloak-admin --saml-mappers <clientId>`           | add the username, email and name mappers                     |
 
 ## SAML
 
@@ -37,7 +37,7 @@ realm ships a `role_list` scope that sends one `Role` attribute per role.
 Keycloak encrypts assertions with the XML Encryption 1.1 RSA-OAEP algorithm when the
 service provider metadata offers an encryption certificate, and declares its mask
 generation function in an element that the php-saml schemas reject.
-`keycloak-admin --saml-client` therefore sets the client to `rsa-oaep-mgf1p` with a
+`service-keycloak-admin --saml-client` therefore sets the client to `rsa-oaep-mgf1p` with a
 SHA-256 digest, which auth_musaml accepts. Doing it by hand in the console means the
 Encryption key algorithm and digest in the client's advanced settings, or turning
 encryption off.
@@ -53,9 +53,9 @@ encryption off.
 **In the VM**
 
 ```
-keycloak-admin --saml-client moodle https://<project>.NNN.mpd.test/auth/musaml/metadata.php
-keycloak-admin --saml-mappers https://<project>.NNN.mpd.test/auth/musaml/metadata.php
-keycloak-admin --user testuser1 'Test-User-Pass1!'
+service-keycloak-admin --saml-client moodle https://<project>.NNN.mpd.test/auth/musaml/metadata.php
+service-keycloak-admin --saml-mappers https://<project>.NNN.mpd.test/auth/musaml/metadata.php
+service-keycloak-admin --user testuser1 'Test-User-Pass1!'
 ```
 
 **In Moodle LMS**
@@ -72,8 +72,8 @@ Keycloak accepts logout requests, so single logout works, unlike zitadel.
 Same client and mappers, with the other metadata URL:
 
 ```
-keycloak-admin --saml-client moodle-saml2 https://<project>.NNN.mpd.test/auth/saml2/sp/metadata.php
-keycloak-admin --saml-mappers https://<project>.NNN.mpd.test/auth/saml2/sp/metadata.php
+service-keycloak-admin --saml-client moodle-saml2 https://<project>.NNN.mpd.test/auth/saml2/sp/metadata.php
+service-keycloak-admin --saml-mappers https://<project>.NNN.mpd.test/auth/saml2/sp/metadata.php
 ```
 
 Then set "IdP metadata xml OR public xml URL" to the realm descriptor URL above.
