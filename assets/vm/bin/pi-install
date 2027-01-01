@@ -1,0 +1,102 @@
+#!/bin/bash
+# pi-install — install the Pi coding agent and point it at mpd-llm on the Mac.
+#
+# Installs Pi into ~/.pi/agent with Pi's own installer, linked as
+# ~/.local/bin/pi. Skips the install if pi is already on PATH.
+#
+# Then writes the provider "mpd-llm" into ~/.pi/agent/models.json. It lists
+# the models mpd-llm offers that can chat and call tools. Other providers in
+# that file stay as they are.
+#
+# Run it again after you load new models on the Mac. Then open /model in Pi.
+#
+# mpd-llm runs on the Mac, so this works on a managed VM only. To use another
+# OpenAI-compatible server, set MPD_LLM_URL, for example:
+#   MPD_LLM_URL=http://10.161.0.1:11234/v1 pi-install
+
+set -euo pipefail
+
+LLM_URL="${MPD_LLM_URL:-http://10.161.0.1:11234/v1}"
+AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+MODELS_JSON="$AGENT_DIR/models.json"
+
+if command -v pi >/dev/null 2>&1; then
+    echo "Pi already installed at $(command -v pi)"
+else
+    if ! command -v node >/dev/null 2>&1; then
+        echo "pi-install: node is not on PATH. Run node-install, then open a new shell." >&2
+        exit 1
+    fi
+    TMP="$(mktemp -d)"
+    trap 'rm -rf "$TMP"' EXIT
+    curl -fsSL https://pi.dev/install.sh -o "$TMP/install.sh"
+    # Without a terminal the installer asks nothing and leaves ~/.bashrc alone.
+    setsid -w sh "$TMP/install.sh" </dev/null
+    if [ ! -x "$HOME/.local/bin/pi" ]; then
+        echo "pi-install: installer ran but ~/.local/bin/pi is missing." >&2
+        exit 1
+    fi
+    echo "Pi installed at $HOME/.local/bin/pi"
+fi
+
+if ! MODELS="$(curl -fsS --max-time 10 "$LLM_URL/models")"; then
+    echo "pi-install: cannot reach $LLM_URL/models. Is mpd-llm running on the Mac?" >&2
+    echo "Start mpd-llm, then run pi-install again to add its models." >&2
+    exit 1
+fi
+
+PROVIDER="$(printf '%s' "$MODELS" | jq --arg url "$LLM_URL" '
+    def levels: ["minimal", "low", "medium", "high"];
+    {
+        name: "mpd-llm",
+        baseUrl: $url,
+        api: "openai-completions",
+        apiKey: "mpd-llm",
+        compat: {
+            supportsStore: false,
+            supportsDeveloperRole: false,
+            supportsReasoningEffort: true,
+            thinkingFormat: "openai",
+            maxTokensField: "max_tokens"
+        },
+        models: [
+            .data[]
+            | select((.capabilities // []) as $c | ($c | index("chat")) and ($c | index("tool_use")))
+            | (.reasoning_efforts // []) as $e
+            | {
+                id,
+                reasoning: ((.capabilities | index("reasoning")) != null),
+                input: (if (.capabilities | index("vision")) then ["text", "image"] else ["text"] end)
+            }
+            + (((.agent_budget.context // .context_length // 0) | select(. > 0) | {contextWindow: .}) // {})
+            + ((.agent_budget.output // 0 | select(. > 0) | {maxTokens: .}) // {})
+            + (if ($e | length) > 0 then {
+                thinkingLevelMap: (
+                    [levels[] as $l | {($l): (if ($e | index($l)) then $l else null end)}]
+                    + [("xhigh", "max") as $l | select($e | index($l)) | {($l): $l}]
+                    | add)
+              } else {} end)
+        ]
+    }')"
+
+COUNT="$(printf '%s' "$PROVIDER" | jq '.models | length')"
+if [ "$COUNT" -eq 0 ]; then
+    echo "pi-install: mpd-llm offers no model that can chat and call tools." >&2
+    echo "Load one on the Mac, then run pi-install again." >&2
+    exit 1
+fi
+
+mkdir -p "$AGENT_DIR"
+CURRENT='{}'
+if [ -s "$MODELS_JSON" ]; then
+    CURRENT="$(cat "$MODELS_JSON")"
+fi
+printf '%s' "$CURRENT" \
+    | jq --argjson p "$PROVIDER" '
+        {"$schema": "https://pi.dev/schemas/models.schema.json"} + .
+        | .providers["mpd-llm"] = $p' \
+    > "$MODELS_JSON.tmp"
+mv -f "$MODELS_JSON.tmp" "$MODELS_JSON"
+
+echo "Wrote $COUNT mpd-llm models to $MODELS_JSON"
+echo "Open a new shell (or 'hash -r'), run 'pi', then choose a model with /model."

@@ -482,6 +482,7 @@ Stack-independent ones first:
 |---------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `claude-install`                | Idempotent install of Claude Code (Anthropic's CLI) to `~/.local/bin/claude` via the upstream `curl \| bash` installer. Re-runs no-op.                                                                                                                                                                                                     |
 | `junie-install`                 | Idempotent install of JetBrains Junie CLI to `~/.local/bin/junie` via the upstream `curl \| bash` installer. Re-runs no-op.                                                                                                                                                                                                     |
+| `pi-install`                    | Installs the Pi coding agent to `~/.local/bin/pi` with the upstream installer (skipped when `pi` is on PATH), then writes the `mpd-llm` provider into `~/.pi/agent/models.json`: every model mpd-virt's `mpd-llm` offers that can chat and call tools. Re-run it after loading new models on the Mac. Managed VMs only; `MPD_LLM_URL` points it at another OpenAI-compatible server. |
 | `claude-memories-backup`        | Save Claude Code's memories of every project (`~/.claude/projects/*/memory/`) to `/srv/backups/claude-memories-mpd-<NNN>-<YYYY-MM-DD>.tgz`; a second run on the same day replaces that day's file. |
 | `claude-memories-restore <file>` | Unpack a memories backup into `~/.claude/projects/` on this VM. For a new VM, `scp` the file into `/srv/backups/` first. Same-named memory files are replaced; others stay. |
 | `node-install`                  | Idempotent install of nvm + Node.js (LTS by default) into `$HOME/.nvm/` (upstream-standard). After install, `nvm`/`node`/`npm` are on PATH for new login shells; `nvm install <ver>` then works without sudo. Re-runs no-op.                                                                                                               |
@@ -992,6 +993,7 @@ rdp-start / rdp-stop             # open / close RDP on rdp.vm.<NNN>.mpd.test:338
 vscode-start                     # VS Code in the browser at https://vscode.vm.<NNN>.mpd.test/ until Ctrl-C (managed VMs)
 claude-install                   # Claude Code on the VM
 junie-install                    # JetBrains Junie CLI on the VM
+pi-install                       # Pi coding agent, set up for mpd-llm on the Mac (managed VMs)
 doc2md <file>...                 # docx, odt, xlsx, pdf, ... to Markdown next to the input
 office-install                   # LibreOffice for the desktop and doc2md's old formats (doc, xls, ods)
 goland-archive-app               # pack this VM's Toolbox GoLand into /opt/mpd/assets/installers/goland.tgz
